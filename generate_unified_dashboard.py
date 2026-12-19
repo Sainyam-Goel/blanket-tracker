@@ -1844,27 +1844,81 @@ function drawCH27Cumulative() {
   const { ctx, W, H } = setup;
   const ch = D.ch27;
   const events = ch.events;
-  const dur = ch.metadata.duration_sec;
-  const startHour = ch.start_clock_hour;
-  const numHours = Math.ceil(dur / 3600);
+  const segs = ch.segments || [];
+
+  function parseLabel(label) {
+    const m = (label || '').match(/^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
+    if (!m) return null;
+    return { s: (+m[1]) * 3600 + (+m[2]) * 60, e: (+m[3]) * 3600 + (+m[4]) * 60 };
+  }
+  // Map event time_sec → wall-clock seconds via the segment's label. When an
+  // NVR hour is missing (e.g. 16:00-17:00) the cumulative time_sec compresses
+  // the gap; using clock time keeps later events on their true hour.
+  const segClock = {};
+  let minClock = Infinity, maxClock = -Infinity;
+  for (const s of segs) {
+    const c = parseLabel(s.label);
+    if (!c) continue;
+    segClock[s.segment_index ?? -1] = {
+      clockStart: c.s, offset: s.offset_sec || 0, start: c.s, end: c.e,
+    };
+    if (c.s < minClock) minClock = c.s;
+    if (c.e > maxClock) maxClock = c.e;
+  }
+  if (!isFinite(minClock) || maxClock <= minClock) return;
+  const span = maxClock - minClock;
+  const clockOf = (e) => {
+    const sc = segClock[e.segment ?? -1];
+    return sc ? sc.clockStart + (e.time_sec - sc.offset) : minClock;
+  };
 
   const pad = { top: 25, right: 80, bottom: 35, left: 55 };
   const cW = W - pad.left - pad.right;
   const cH = H - pad.top - pad.bottom;
+  const xOf = (clk) => pad.left + ((clk - minClock) / span) * cW;
 
-  const lPts = [{t:0,v:0}], rPts = [{t:0,v:0}];
+  const lPts = [{t:minClock, v:0}], rPts = [{t:minClock, v:0}];
   let lc=0, rc=0;
   for (const e of events) {
-    if (e.table === 'left')  lc++;
-    if (e.table === 'right') rc++;
-    if (e.table === 'left')  lPts.push({t:e.time_sec, v:lc});
-    if (e.table === 'right') rPts.push({t:e.time_sec, v:rc});
+    const clk = clockOf(e);
+    if (e.table === 'left')  { lc++; lPts.push({t:clk, v:lc}); }
+    if (e.table === 'right') { rc++; rPts.push({t:clk, v:rc}); }
   }
-  lPts.push({t:dur, v:lc}); rPts.push({t:dur, v:rc});
+  lPts.push({t:maxClock, v:lc}); rPts.push({t:maxClock, v:rc});
   const vMax = Math.max(lc, rc, 1);
+  const yOf = (v) => pad.top + (1 - v / vMax) * cH;
 
   drawGridH(ctx, pad, cW, cH, vMax, 5);
-  drawHourAxis(ctx, pad, cW, H, dur, startHour, numHours);
+
+  // Shade missing-footage gaps + draw wall-clock hour ticks.
+  const merged = [];
+  const sortedSegs = Object.values(segClock).sort((a,b) => a.start - b.start);
+  for (const iv of sortedSegs) {
+    if (merged.length && iv.start <= merged[merged.length-1].end + 60) {
+      merged[merged.length-1].end = Math.max(merged[merged.length-1].end, iv.end);
+    } else {
+      merged.push({start: iv.start, end: iv.end});
+    }
+  }
+  ctx.font = '10px JetBrains Mono, monospace';
+  ctx.textAlign = 'center';
+  for (let i = 1; i < merged.length; i++) {
+    if (merged[i].start - merged[i-1].end > 60) {
+      const gx1 = xOf(merged[i-1].end), gx2 = xOf(merged[i].start);
+      ctx.fillStyle = 'rgba(107,114,128,0.10)';
+      ctx.fillRect(gx1, pad.top, gx2 - gx1, cH);
+      ctx.fillStyle = 'rgba(107,114,128,0.65)';
+      ctx.fillText('no data', (gx1 + gx2) / 2, pad.top + cH / 2);
+    }
+  }
+  ctx.fillStyle = 'rgba(107,114,128,0.8)';
+  const firstH = Math.floor(minClock / 3600);
+  const lastH = Math.ceil(maxClock / 3600);
+  for (let h = firstH; h <= lastH; h++) {
+    const clk = h * 3600;
+    if (clk < minClock - 1 || clk > maxClock + 1) continue;
+    ctx.fillText(String(h % 24).padStart(2,'0') + ':00', xOf(clk), H - 6);
+  }
 
   function plot(pts, color, lw, fillGrad) {
     if (fillGrad) {
@@ -1873,8 +1927,8 @@ function drawCH27Cumulative() {
       grad.addColorStop(1, fillGrad[1]);
       ctx.beginPath();
       pts.forEach((p, i) => {
-        const x = pad.left + (p.t / dur) * cW;
-        const y = pad.top + (1 - p.v / vMax) * cH;
+        const x = xOf(p.t);
+        const y = yOf(p.v);
         i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       });
       ctx.lineTo(pad.left + cW, pad.top + cH);
@@ -1888,8 +1942,8 @@ function drawCH27Cumulative() {
     ctx.lineJoin = 'round';
     ctx.beginPath();
     pts.forEach((p, i) => {
-      const x = pad.left + (p.t / dur) * cW;
-      const y = pad.top + (1 - p.v / vMax) * cH;
+      const x = xOf(p.t);
+      const y = yOf(p.v);
       i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     });
     ctx.stroke();

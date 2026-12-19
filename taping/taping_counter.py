@@ -2353,11 +2353,14 @@ def main():
     parser.add_argument("--output", "-o", help="Output JSON path")
     parser.add_argument("--debug", "-d", action="store_true",
                         help="Verbose per-event log")
-    parser.add_argument("--version", default="v1", choices=["v1", "v2", "v4"],
-                        help="Algorithm variant. v1 = combined mean+std activity score (legacy). "
+    parser.add_argument("--version", default="v11",
+                        choices=["v1", "v2", "v4", "v7", "v8", "v9", "v10", "v11"],
+                        help="Algorithm variant (default v11 = production). "
+                             "v1 = combined mean+std activity score (legacy). "
                              "v2 = air-motion peak with hand-tuned thresholds. "
-                             "v4 = candidate collection (lowered v2 thresholds) + "
-                             "RandomForest pulse classifier trained on labeled GT clips.")
+                             "v4 = candidate collection + single RandomForest classifier. "
+                             "v7-v11 = per-table XGBoost pulse classifiers; v11 is the "
+                             "production model (30 features, 20 clips).")
     parser.add_argument("--frame-step", type=int, default=1,
                         help="Process every Nth frame (default 1). Use 2 to halve "
                              "HEVC decode time on long files; cycle detection is "

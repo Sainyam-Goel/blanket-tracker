@@ -1,19 +1,24 @@
 """
 blanket_counter.py — Accurate Blanket Counter for CH21
 =======================================================
-Counts blankets via two detection stations:
+Counts blankets via two detection stations plus a throw-direction classifier:
 
-1. WEIGHING SCALE (primary) — reference-frame comparison, color-agnostic.
-   Detects folded blankets placed on the platform scale by comparing each
-   frame to a learned "empty scale" reference. Counts only completed cycles
-   (loaded → cleared) to avoid false triggers.
+1. WEIGHING SCALE — reference-frame comparison, color-agnostic. Detects
+   folded blankets placed on the platform scale (completed loaded→cleared
+   cycles). Output kept as signal context (frame_data / scale events).
 
-2. FOLDING TABLE (secondary) — grayscale texture changes on the table
-   surface. Cross-validates with scale events.
+2. FOLDING TABLE — grayscale texture changes on the table surface. Output
+   kept as signal context (frame_data / table events).
+
+3. THROW MOTION (v5 classification) — per-frame abs-diff energy in the
+   left/right throw sub-ROIs. Accepted blankets are tossed LEFT after
+   weighing (strong pulse in the left throw ROI); rejected blankets are
+   tossed RIGHT (pulse in the upper-left core of the right throw ROI).
+   Accepted/rejected counts come from these directional throw pulses.
 
 Workflow: Worker B throws blanket on table → A & B fold → A places on
-scale → checks weight → A tosses to finished pile. B may throw next
-blanket on table during weighing (overlap).
+scale → checks weight → A tosses LEFT (accept) or RIGHT (reject).
+B may throw next blanket on table during weighing (overlap).
 
 USAGE:
   python blanket_counter.py /path/to/NVR_ch21_*.mp4
@@ -30,19 +35,36 @@ import argparse
 import json
 import sys
 import time
+from array import array
 from collections import deque
 from datetime import datetime
 from pathlib import Path
 
 
 # ─────────────────────────────────────────────────────────────────
-# DETECTION ZONES (for 1920x1080 CH21 camera)
+# ROI ZONES (for 1920x1080 CH21 camera)
 # ─────────────────────────────────────────────────────────────────
 
+# Full-size overlay ROIs (user-calibrated May 2026; used by gt_labeler_web.py /
+# roi_calibrator_web.py for the on-video overlay).
 SCALE_ROI = (1417, 464, 1614, 670)      # weighing scale platform
 TABLE_ROI = (1148, 279, 1416, 677)      # folding table top surface
 LEFT_THROW_ROI = (769, 692, 1321, 1079)  # left-side landing zone
 RIGHT_THROW_ROI = (1334, 692, 1926, 1081) # right-side landing zone
+
+# Detector ROIs for the scale/table signals (compact patches from the validated
+# Feb 2026 v4 config). Kept separate from the overlay ROIs: using the full-size
+# overlay boxes as detector regions causes scale-reference drift and misses.
+SCALE_DETECT_ROI = (1440, 440, 1520, 500)   # 80x60 empty-scale patch
+TABLE_DETECT_ROI = (980, 340, 1240, 450)    # table-top strip
+
+# Throw-motion sub-ROIs (v5) — frame-difference energy, restricted to the part
+# of each landing zone where the thrown blanket actually travels:
+#   LEFT : full left-zone width, top 3/4 rows (drops bottom row = worker legs)
+#   RIGHT: top-left 2x2 core of the right zone (actual throw path; drops the
+#          noisy bottom/right cells where workers walk)
+LEFT_THROW_DETECT_ROI = (769, 692, 1321, 982)
+RIGHT_THROW_DETECT_ROI = (1334, 692, 1627, 886)
 
 # ── Scale detection params ──
 SCALE_ON_THRESHOLD = 25        # diff must exceed this to trigger "loaded"
@@ -76,6 +98,28 @@ TABLE_MIN_CYCLE_GAP = 100       # 4s at 25fps — minimum gap between table even
 # ── Accept/reject classification params ──
 CLASSIFY_WINDOW_SEC = 10.0      # after table_off, look for scale event within this window
 CLASSIFY_LOOKBACK_SEC = 2.0     # scale event can precede table_off by up to this
+
+# ── Throw-motion classification params (v5) ──
+# Accepted blankets are always tossed LEFT after weighing; rejected blankets are
+# tossed RIGHT (either without weighing or after a weight check). The folded
+# blanket's left toss produces a strong, stereotypic motion pulse in the left
+# ROI; the unfolded right toss produces a weaker pulse in the right-zone core.
+MOTION_SMOOTH_WINDOW = 5        # frames (~0.2s) centred moving average
+MOTION_MERGE_GAP_SEC = 1.0      # bridge brief dips within one throw pulse
+MOTION_WARMUP_SEC = 1.0         # ignore pulses in the first second of a video
+LEFT_THROW_THRESHOLD = 14.0     # smoothed mean abs-diff peak (left ROI)
+RIGHT_THROW_THRESHOLD = 6.5     # smoothed mean abs-diff peak (right core ROI)
+RIGHT_MERGE_SEC = 2.5           # merge right-side pulses of the same throw
+# A right-ROI pulse within this window of a confirmed left (accepted) throw is
+# spill/worker motion from that accepted cycle, not a separate reject. One
+# blanket = one throw direction, and real cycles are >= ~5s apart.
+RIGHT_LEFT_SUPPRESS_SEC = 5.0
+# Accepted throws happen right around a weighing cycle (scale clears, then the
+# folded blanket is tossed left ~0.4s later). Require the scale signal to have
+# been active near the left pulse — this rejects worker pre-movement pulses and
+# left-ROI motion caused by right-tossed rejects, while keeping true accepts.
+ACCEPT_SCALE_MIN_DIFF = 10.0    # max smoothed scale_diff within ±window
+ACCEPT_SCALE_WINDOW_SEC = 1.5
 
 # ── Table texture profile params (for fold quality analysis) ──
 TABLE_TEXTURE_HISTORY = 50      # store last 50 texture values (2s at 25fps) during table cycle
@@ -126,6 +170,13 @@ class BlanketCounter:
         self.prev_frame_brightness = None
         self.lighting_ok = True
 
+        # Throw-motion signals (v5) — raw per-frame mean abs diff in the
+        # left/right throw sub-ROIs, one float per processed frame.
+        self.prev_motion_gray = None
+        self.left_motion = array('f')
+        self.right_motion = array('f')
+        self.scale_diff_series = array('f')
+
         # Data
         self.frame_data = deque(maxlen=LIVE_FRAME_DATA_LIMIT) if live else []
         self.events = []
@@ -155,7 +206,7 @@ class BlanketCounter:
         For live streams, reads frames sequentially (no seek).
         For files, samples spread across the first few seconds.
         """
-        x1, y1, x2, y2 = SCALE_ROI
+        x1, y1, x2, y2 = SCALE_DETECT_ROI
         candidates = []
         is_live = self.live
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -242,7 +293,7 @@ class BlanketCounter:
                 # Lighting has stabilized — recalibrate and resume
                 self.lighting_ok = True
                 # Force recalibration by reading current frame as new reference
-                x1, y1, x2, y2 = SCALE_ROI
+                x1, y1, x2, y2 = SCALE_DETECT_ROI
                 self.scale_ref = gray[y1:y2, x1:x2].astype(float)
                 self.scale_ref_brightness = float(np.mean(self.scale_ref))
                 self.scale_buffer.clear()
@@ -279,11 +330,25 @@ class BlanketCounter:
         # ── Lighting check ──
         lighting_ok = self._check_lighting(gray)
 
+        # ── THROW MOTION (v5): frame-difference energy in throw sub-ROIs ──
+        if self.prev_motion_gray is not None and lighting_ok:
+            diff = cv2.absdiff(gray, self.prev_motion_gray)
+            lx1, ly1, lx2, ly2 = LEFT_THROW_DETECT_ROI
+            rx1, ry1, rx2, ry2 = RIGHT_THROW_DETECT_ROI
+            self.left_motion.append(float(diff[ly1:ly2, lx1:lx2].mean()))
+            self.right_motion.append(float(diff[ry1:ry2, rx1:rx2].mean()))
+        else:
+            # first frame, or lighting transition: treat as zero motion
+            self.left_motion.append(0.0)
+            self.right_motion.append(0.0)
+        self.prev_motion_gray = gray
+
         # ── SCALE: reference-frame diff with hysteresis ──
-        x1, y1, x2, y2 = SCALE_ROI
+        x1, y1, x2, y2 = SCALE_DETECT_ROI
         scale_patch = gray[y1:y2, x1:x2].astype(float)
         scale_diff_raw = float(np.mean(np.abs(scale_patch - self.scale_ref)))
         scale_diff = self._smooth(self.scale_buffer, scale_diff_raw)
+        self.scale_diff_series.append(scale_diff)
 
         scale_event = None
 
@@ -459,7 +524,7 @@ class BlanketCounter:
             self.events.append(scale_event)
 
         # ── TABLE: texture analysis with debounce + gap filtering ──
-        x1, y1, x2, y2 = TABLE_ROI
+        x1, y1, x2, y2 = TABLE_DETECT_ROI
         table_texture_raw = float(np.std(gray[y1:y2, x1:x2]))
         table_texture = self._smooth(self.table_buffer, table_texture_raw)
 
@@ -633,6 +698,10 @@ class BlanketCounter:
                         break
 
                 if not self._validate_frame(frame):
+                    # keep the per-frame series aligned with frame_idx
+                    self.left_motion.append(0.0)
+                    self.right_motion.append(0.0)
+                    self.scale_diff_series.append(0.0)
                     self.frame_idx += 1
                     continue
 
@@ -689,8 +758,8 @@ class BlanketCounter:
                 'duration_sec': round(duration, 3),
             },
             'detection_config': {
-                'scale_roi': list(SCALE_ROI),
-                'table_roi': list(TABLE_ROI),
+                'scale_roi': list(SCALE_DETECT_ROI),
+                'table_roi': list(TABLE_DETECT_ROI),
                 'scale_on_threshold': SCALE_ON_THRESHOLD,
                 'scale_off_threshold': SCALE_OFF_THRESHOLD,
                 'scale_smooth_window': SCALE_SMOOTH_WINDOW,
@@ -700,6 +769,12 @@ class BlanketCounter:
                 'table_min_cycle_gap': TABLE_MIN_CYCLE_GAP,
                 'classify_window_sec': CLASSIFY_WINDOW_SEC,
                 'texture_slope_lift_threshold': TEXTURE_SLOPE_LIFT_THRESHOLD,
+                'left_throw_roi': list(LEFT_THROW_DETECT_ROI),
+                'right_throw_roi': list(RIGHT_THROW_DETECT_ROI),
+                'left_throw_threshold': LEFT_THROW_THRESHOLD,
+                'right_throw_threshold': RIGHT_THROW_THRESHOLD,
+                'accept_scale_min_diff': ACCEPT_SCALE_MIN_DIFF,
+                'accept_scale_window_sec': ACCEPT_SCALE_WINDOW_SEC,
             },
             'results': {
                 'blankets_weighed': self.scale_count,
@@ -711,7 +786,7 @@ class BlanketCounter:
                 'rejected': self.rejected_count,
                 'total_blankets': self.accepted_count + self.rejected_count,
                 'projected_per_hour': (
-                    round(self.scale_count / duration * 3600)
+                    round(self.accepted_count / duration * 3600)
                     if duration > 10 else None
                 ),
             },
@@ -722,89 +797,138 @@ class BlanketCounter:
         self._print_summary(result)
         return result
 
-    def _classify_blankets(self):
-        """Cross-correlate scale and table events to classify accepted/rejected.
+    def _detect_motion_pulses(self, raw_series, threshold):
+        """Find throw-motion pulses in a per-frame motion series.
 
-        Logic:
-        1. Every scale_cycle_complete IS an accepted blanket.
-           Create blanket_accepted for each one.
-        2. For each table_blanket_off, check if ANY scale event is nearby.
-           If yes → this table cycle is the table-side of that accepted blanket
-           (skip it, already counted above).
-           If no → this is a REJECTED blanket (tossed without weighing).
-
-        Table texture profile data (peak_texture, texture_slope) is stored as
-        metadata on events for analysis but not yet used for classification.
+        Smooths with a centred moving average, finds contiguous episodes above
+        ``threshold`` (brief dips <= MOTION_MERGE_GAP_SEC bridged), and returns
+        one pulse per episode anchored at its peak time.
         """
-        scale_events = sorted(
-            [e for e in self.events if e['type'] == 'scale_cycle_complete'],
-            key=lambda e: e['time_sec']
-        )
-        table_events = sorted(
-            [e for e in self.events if e['type'] == 'table_blanket_off'],
-            key=lambda e: e['time_sec']
-        )
-        scale_times = [e['time_sec'] for e in scale_events]
+        n = len(raw_series)
+        if n == 0:
+            return []
+        series = np.frombuffer(raw_series, dtype=np.float32)
+        w = min(MOTION_SMOOTH_WINDOW, n)
+        kernel = np.ones(w, dtype=np.float32) / w
+        smooth = np.convolve(series, kernel, mode='same')
+        idx = np.where(smooth > threshold)[0]
+        if len(idx) == 0:
+            return []
 
-        # Helper: find nearest table cycle to a scale event
-        def find_nearby_table(scale_time):
-            """Find the nearest table cycle to a scale event."""
-            best = None
-            best_dist = float('inf')
-            for te in table_events:
-                delta = te['time_sec'] - scale_time
-                if -CLASSIFY_LOOKBACK_SEC <= delta <= CLASSIFY_WINDOW_SEC:
-                    dist = abs(delta)
-                    if dist < best_dist:
-                        best_dist = dist
-                        best = te
-                elif delta > CLASSIFY_WINDOW_SEC:
-                    break
-            return best
+        pulses = []
+        max_gap_frames = int(round(MOTION_MERGE_GAP_SEC * self.fps))
+        start = prev = int(idx[0])
+        episodes = []
+        for i in idx[1:]:
+            i = int(i)
+            if i - prev <= max_gap_frames:
+                prev = i
+            else:
+                episodes.append((start, prev))
+                start = prev = i
+        episodes.append((start, prev))
 
-        # Step 1: All scale events are accepted
-        for se in scale_events:
+        for a, b in episodes:
+            seg = smooth[a:b + 1]
+            k = int(a + int(np.argmax(seg)))
+            t = k / self.fps
+            if t < MOTION_WARMUP_SEC:
+                continue
+            pulses.append({
+                'time_sec': round(t, 3),
+                'peak': round(float(smooth[k]), 2),
+                'duration_sec': round((b - a + 1) / self.fps, 2),
+                'start_sec': round(a / self.fps, 3),
+                'end_sec': round(b / self.fps, 3),
+            })
+        return pulses
+
+    def _classify_blankets(self):
+        """Classify accepted/rejected blankets from throw-direction motion (v5).
+
+        Every blanket leaves the finishing station one of two ways:
+          * accepted → folded blanket tossed LEFT (weighing-pile side)
+          * rejected → unfolded blanket tossed RIGHT (reject side), either
+            without weighing or after a weight check.
+
+        The left toss produces a strong, consistent motion pulse in the left
+        throw ROI; the right toss produces a weaker pulse in the upper-left core
+        of the right throw ROI. Accepted = left pulses; rejected = right pulses
+        (after merging multi-pulse throws and suppressing right-ROI spill caused
+        by a left toss). Scale/table events remain in the output as signal
+        context but no longer gate the counts.
+
+        Why this replaces the v4 scale/table cross-correlation:
+          * v4 counted every scale cycle as accepted, so weight-rejects were
+            impossible to classify as rejected;
+          * v4 missed accepted blankets whose scale diff stayed below threshold
+            (occlusion, brief placement) and missed rejects with no table event;
+          * the left-toss motion pulse fires on every accepted throw regardless
+            of scale threshold.
+        """
+        left_raw = self._detect_motion_pulses(self.left_motion, LEFT_THROW_THRESHOLD)
+        right_raw = self._detect_motion_pulses(self.right_motion, RIGHT_THROW_THRESHOLD)
+
+        # Require scale activity near each left pulse (accepted blankets are
+        # weighed). Unconfirmed left pulses are worker/reject motion.
+        scale_series = (np.frombuffer(self.scale_diff_series, dtype=np.float32)
+                        if len(self.scale_diff_series) else np.zeros(0, dtype=np.float32))
+        left_pulses = []
+        for p in left_raw:
+            i0 = max(0, int((p['time_sec'] - ACCEPT_SCALE_WINDOW_SEC) * self.fps))
+            i1 = min(len(scale_series),
+                     int((p['time_sec'] + ACCEPT_SCALE_WINDOW_SEC) * self.fps) + 1)
+            scale_max = float(scale_series[i0:i1].max()) if i1 > i0 else 0.0
+            if scale_max >= ACCEPT_SCALE_MIN_DIFF:
+                p['scale_max'] = round(scale_max, 1)
+                left_pulses.append(p)
+
+        # Merge right-side pulses from the same throw (keep strongest).
+        merged_right = []
+        for p in sorted(right_raw, key=lambda x: -x['peak']):
+            if all(abs(p['time_sec'] - q['time_sec']) > RIGHT_MERGE_SEC for q in merged_right):
+                merged_right.append(p)
+        right_pulses = sorted(merged_right, key=lambda x: x['time_sec'])
+
+        # Ignore right-ROI spill concurrent with a left (accepted) toss.
+        left_times = [p['time_sec'] for p in left_pulses]
+        right_final = [
+            p for p in right_pulses
+            if all(abs(p['time_sec'] - lt) > RIGHT_LEFT_SUPPRESS_SEC for lt in left_times)
+        ]
+
+        self.accepted_count = 0
+        self.rejected_count = 0
+
+        for p in sorted(left_pulses, key=lambda x: x['time_sec']):
             self.accepted_count += 1
-            nearby_table = find_nearby_table(se['time_sec'])
             self.events.append({
                 'type': 'blanket_accepted',
-                'time_sec': se['time_sec'],
-                'frame': se['frame'],
+                'time_sec': p['time_sec'],
+                'frame': int(round(p['time_sec'] * self.fps)),
                 'blanket_number': self.accepted_count,
-                'scale_duration_sec': se.get('on_duration_sec'),
-                'scale_diff': se.get('diff'),
-                'texture_slope': nearby_table.get('texture_slope') if nearby_table else None,
-                'peak_texture': nearby_table.get('peak_texture') if nearby_table else None,
+                'source': 'left_throw_motion',
+                'motion_peak': p['peak'],
+                'motion_duration_sec': p['duration_sec'],
+                'scale_confirm_max': p.get('scale_max'),
             })
 
-        # Step 2: Table events with no nearby scale event are rejected
-        for te in table_events:
-            t_off = te['time_sec']
-            has_scale = False
-            for st in scale_times:
-                delta = st - t_off
-                if -CLASSIFY_LOOKBACK_SEC <= delta <= CLASSIFY_WINDOW_SEC:
-                    has_scale = True
-                    break
-                if delta > CLASSIFY_WINDOW_SEC:
-                    break
+        for p in right_final:
+            self.rejected_count += 1
+            self.events.append({
+                'type': 'blanket_rejected',
+                'time_sec': p['time_sec'],
+                'frame': int(round(p['time_sec'] * self.fps)),
+                'blanket_number': self.rejected_count,
+                'source': 'right_throw_motion',
+                'motion_peak': p['peak'],
+                'motion_duration_sec': p['duration_sec'],
+                'reject_reason': 'right_throw',
+            })
 
-            if not has_scale:
-                self.rejected_count += 1
-                self.events.append({
-                    'type': 'blanket_rejected',
-                    'time_sec': t_off,
-                    'frame': te['frame'],
-                    'blanket_number': self.rejected_count,
-                    'table_duration_frames': te.get('duration_frames'),
-                    'table_texture': te.get('texture'),
-                    'peak_texture': te.get('peak_texture'),
-                    'texture_slope': te.get('texture_slope'),
-                    'reject_reason': 'no_scale',
-                })
-
-        print(f"\n  Classification: {self.accepted_count} accepted, "
-              f"{self.rejected_count} rejected, "
+        print(f"\n  Classification (throw-motion v5): {self.accepted_count} accepted "
+              f"({len(left_pulses)} left pulses), {self.rejected_count} rejected "
+              f"({len(right_raw)} right pulses -> {len(right_final)} after merge/filter), "
               f"{self.accepted_count + self.rejected_count} total")
 
     def _print_summary(self, result):

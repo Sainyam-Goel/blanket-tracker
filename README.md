@@ -1,213 +1,160 @@
 # Blanket Production Tracker
 
-Computer vision system for counting blankets on a factory production floor using OpenCV. Tracks both **cutting** (CH19) and **passing/weighing** (CH21) stations from NVR security camera feeds.
+Computer vision system for counting blankets on a factory production floor using OpenCV + XGBoost. Tracks all three stations from NVR security camera feeds and publishes one self-contained dashboard.
 
 **Live dashboard**: [sainyam-goel.github.io/blanket-tracker](https://sainyam-goel.github.io/blanket-tracker/)
 
-## Overview
+Built for a blanket factory in Panipat, Haryana. Processes 1920×1080 @ 25 fps NVR recordings.
 
-Built for a blanket factory in Panipat, Haryana. The system processes 1920x1080 @ 25fps NVR recordings and produces a self-contained HTML dashboard with production analytics.
-
-### Three-Camera Pipeline
+## Three-Camera Pipeline
 
 | Camera | Station | What It Counts | Method |
 |--------|---------|----------------|--------|
-| **CH19** | Cutting Table | Blanket cuts (pieces sliding off table) | Multi-scale brightness derivative detection |
-| **CH21** | Passing Station | Accepted + rejected blankets | Scale reference-frame comparison + table texture |
-| **CH27** | Taping Station | Cycles per table (LEFT + RIGHT) | v2 (default): air-zone motion peak + table-state context. F1=0.85 vs GT |
+| **CH19** | Cutting Table | Blanket cuts (pieces sliding off table) | Multi-scale brightness derivative detection (`cutting/cutting_counter.py`, v5-robust default, v6-permissive optional) |
+| **CH21** | Passing Station | Accepted (weighed) + rejected blankets | v5: throw-direction motion (accepted = left toss, rejected = right toss) in calibrated landing ROIs + scale-activity confirmation (`passing/blanket_counter.py`; ML classifier V1 in `passing/train_pass_classifier.py` in progress) |
+| **CH27** | Taping Station | Cycles per table (LEFT + RIGHT) | v11: per-table XGBoost toss classifier (30 features, 20 GT clips) + load model v3 cycle-confirm gate + temporal NMS/cooldown 4.5 s + air-aware override (`taping/taping_counter.py`) |
 
-## Results
+## Results (as shown on the dashboard)
 
-### Full Day (7.6 hrs, 27 Feb 2026, 11:00–18:35)
-
-| Metric | Value |
-|--------|-------|
-| **CH19 cuts detected** | 1,726 |
-| **CH21 accepted blankets** | 1,488 |
-| **CH21 rejected blankets** | 431 |
-| **CH21 reject rate** | 22.5% |
-| **CH19 active cutting rate** | 4.6 cuts/min |
-| **CH21 finish rate** | 253 blankets/hr |
-| **Processing speed** | ~10x real-time per camera |
-
-### Accuracy (validated on 1hr ground truth)
+### CH27 Taping — 28 Apr 2026, 09:00–19:00 (9 of 10 hours; 16:00–17:00 not recorded)
 
 | Metric | Value |
 |--------|-------|
-| **CH19 4-worker recall** | 32/32 = 100% |
-| **CH19 2-worker recall** | 14/14 = 100% |
-| **CH19 false positives** | 0 |
-| **CH21 accepted recall** | 66/72 = 92% |
+| **Cycles detected** | 3,573 (LEFT 1,787, RIGHT 1,786) — post-merge NMS now matches the 4.5 s production window (previously a 5.0 s boundary pass silently cut 32 cycles) |
+| **Throughput** | ~397 cycles/hr (09:00–16:00 + 17:00–19:00 analysed) |
+| **Eval F1 (20 GT clips)** | **0.968** (P=0.962, R=0.973; in-sample — models trained on the same 20 clips) |
+| **LEFT / RIGHT CV F1** | 0.901 ± 0.016 / 0.884 ± 0.027 (candidate level) |
+| **Load model v3 CV F1** | LEFT 0.883, RIGHT 0.926 |
 
-## How It Works
+### CH19 Cutting — 27 Feb 2026, 11:00–18:35 (7.6 hrs)
 
-### CH19 — Cutting Counter (v5-robust / v6-permissive)
+| Metric | Value |
+|--------|-------|
+| **Cuts detected (v5-robust)** | 1,726 |
+| **Cuts detected (v6-permissive, opt-in)** | 3,061 |
+| **v5 active rate** | 4.6 cuts/min |
+| **1 hr GT (4-worker / 2-worker recall)** | 32/32, 14/14; 0 FP (validated on first hour only) |
 
-Two variants ship side-by-side:
+### CH21 Passing — 27 Feb 2026, 11:00–18:35 (7.6 hrs)
 
-- **v5-robust** (default, precision-biased) — validated 46/46 GT recall, 0 FP on the ground-truthed first hour. Used as the trusted baseline.
-- **v6-permissive** (opt-in via `--version v6`, recall-biased) — designed to address suspected undercounting in the 2-worker scissor phase and bright afternoon lighting where v5 had no ground truth. Changes: dual-ROI OR-gated detection (table **or** left-table triggers a cut), close-pair merge replaced with `close_pair_suspect` flag (both events kept), echo suppression relaxed (ratio 0.6→0.4, window 3.0→1.2s), `DERIV_THRESHOLD_SHORT` lowered 10→8, adaptive break threshold (rolling 60s baseline + 50, not fixed 235), and a full `suppressed_candidates` audit log of every dropped candidate with reason. Run it alongside v5 — the dashboard shows both.
+| Metric | v5 (current) | v4 (previous) |
+|--------|--------------|---------------|
+| **Accepted (weighed)** | 1,462 | 1,488 |
+| **Rejected** | 342 | 431 |
+| **Total blankets** | 1,804 | 1,919 |
+| **Reject rate** | 19.0% | 22.5% |
+| **Labeled-clip accuracy (3 clips, 82 cycles, existing GT)** | Accepted P=1.000 / R=0.967 (59/61, 0 FP); Rejected P=0.895 / R=0.810 (17/21 TP, 2 FP) | Accepted P=0.787 / R=0.787; Rejected P=0.303 / R=0.476 |
+| **1 hr video GT ranges (20 min analyzed: 0–12 min + 51:40–59:21)** | Accepted TP 70/72, FP 3; Rejected TP 14/22 | Accepted recall 66/72 (92%); reject recall 11/22 (50%) |
 
-Detects when cut blanket pieces slide off the white table, exposing the surface:
+**v5 classification (December 2026 rewrite):**
+1. Per-frame abs-diff motion in two throw sub-ROIs: left landing zone top 3/4 rows (`LEFT_THROW_DETECT_ROI`) and the top-left 2×2 core of the right landing zone (`RIGHT_THROW_DETECT_ROI`).
+2. **Accepted** = left-toss motion pulse (smoothed 5-frame mean abs diff > 14, pulses merged within 1 s) **confirmed by scale activity** (`max scale_diff >= 10` within ±1.5 s — a weighing just happened).
+3. **Rejected** = right-toss pulse in the right core (smoothed mean > 6.5, merged within 2.5 s), suppressing pulses within ±5 s of a confirmed accepted throw (right-ROI spill/worker motion).
+4. Scale/table state machines remain for signal context (`scale_diff`, `table_texture` in `frame_data`) but no longer gate the counts.
 
-1. **Multi-scale derivative detection**: Two derivative windows (d35 for strong 4-worker cuts, d25 for rapid 2-worker scissor cuts) run in parallel
-2. **Echo suppression**: Removes weak "bounce" detections following strong events
-3. **Close-pair merge**: When two detections fire within 2.5s and at least one is strong (deriv >30), they're the same physical event — keeps only the stronger one. Consecutive 2-worker cuts (weak deriv <25) pass through unaffected
-4. **Multi-ROI cross-validation**: Left-table ROI provides secondary signal for confidence scoring
-5. **Break detection**: Suppresses counting when table is empty (brightness >235)
+**Detector vs overlay ROIs:** `SCALE_DETECT_ROI=(1440,440,1520,500)` and `TABLE_DETECT_ROI=(980,340,1240,450)` are the compact patches validated for scale/table signals; `SCALE_ROI=(1417,464,1614,670)` / `TABLE_ROI=(1148,279,1416,677)` are the full-size overlay boxes used by the browser labeler/calibrator. Do not swap them — using overlay boxes as detector regions causes scale drift and misses.
 
-### CH21 — Passing Counter (v4)
+## Repository Layout
 
-Tracks blankets through the weighing scale chokepoint:
+```
+blanket-tracker/
+├── index.html                       # live dashboard (generated, all 3 cameras)
+├── generate_unified_dashboard.py    # unified 3-tab generator → writes index.html
+├── run_full_day_v6_parallel.py      # CH27 parallel full-day runner (production)
+├── run_full_day.py                  # sequential multi-camera batch runner (CH19/CH21/CH27 v11)
+├── compare_ground_truth.py          # CH21 GT comparison helper (1 hr timestamps)
+├── discover_rois.py                 # ROI discovery helper
+├── train_table_detector.py          # early table detector experiment
+├── PROJECT_NOTES.md                 # detailed version history + technical notes
+├── cutting/                         # CH19 — cutting_counter.py + cutting_fullday*.json + NVR videos
+├── passing/                         # CH21 — blanket_counter.py, train_pass_classifier.py,
+│                                    #   gt_labeler_web.py, roi_calibrator_web.py, clips/ (8 clips, 3 labeled)
+└── taping/                          # CH27 — taping_counter.py, train_taping_classifier.py,
+                                     #   train_load_model*.py, eval_parallel.py, gt_labeler_web.py,
+                                     #   gt_clips/ (20 labeled clips), models + metadata, NVR videos
+```
 
-1. **Scale detection**: Reference-frame comparison with hysteresis (ON=25, OFF=15 dead zone)
-2. **Table texture**: Grayscale std deviation tracks blanket presence on folding table
-3. **Accept/reject classification**: Scale events = accepted. Table events without nearby scale event = rejected
-4. **Drift recovery**: Auto-recalibrates when stuck "loaded" >10s (handles physical scale movement)
-5. **Lighting change detection**: Pauses counting during sudden brightness jumps, recalibrates on recovery
+Video source files and large output JSONs are local-only (see `.gitignore`).
 
-## Files
+## Usage
 
-| File | Description |
-|------|-------------|
-| `cutting_counter.py` | CH19 cutting counter v5/v6 (~700 lines) |
-| `blanket_counter.py` | CH21 passing counter v4 (~830 lines) |
-| `taping_counter.py`  | CH27 taping counter v1 (two parallel state machines) |
-| `taping_roi_calibrator.py` | Overlay ROI rectangles on a sample frame for tuning |
-| `gt_labeler_web.py` | Browser-based CH27 ground-truth labeling tool |
-| `gt_labeler.py` | Legacy Tkinter CH27 ground-truth labeling tool |
-| `generate_dashboard.py` | Reads both JSON outputs, generates dashboard HTML |
-| `run_full_day.py` | Batch processor for multi-segment NVR recordings |
-| `blanket_tracker_dashboard.html` | Self-contained dual-camera dashboard (~2.5MB) |
-| `index.html` | GitHub Pages entry point (copy of dashboard) |
-| `compare_ground_truth.py` | CH21 ground truth comparison tool |
-| `PROJECT_NOTES.md` | Comprehensive technical notes, all timestamps, insights |
+**Process CH27 full day (production):**
+```bash
+python3 run_full_day_v6_parallel.py     # writes taping/taping_fullday_v11.json
+```
+
+**Process CH21 full day in parallel (recommended, ~6 workers):**
+```bash
+python3 run_ch21_parallel.py            # writes passing/blanket_fullday.json
+```
+
+**Process CH19 + CH21 + CH27 sequentially:**
+```bash
+python3 run_full_day.py                 # all cameras, CH27 defaults to v11
+python3 run_full_day.py --ch19-only     # cutting only
+python3 run_full_day.py --ch21-only     # passing only
+python3 run_full_day.py --ch27-only     # taping only (v11)
+```
+
+**Single video:**
+```bash
+python3 cutting/cutting_counter.py /path/to/ch19_video.mp4 --output cut.json
+python3 passing/blanket_counter.py /path/to/ch21_video.mp4 --output pass.json
+python3 taping/taping_counter.py /path/to/ch27_video.mp4 --output taping.json   # default v11
+python3 taping/taping_counter.py video.mp4 --version v1 --frame-step 2          # legacy
+```
+
+**Regenerate dashboard:**
+```bash
+python3 generate_unified_dashboard.py   # reads the three fullday JSONs, writes index.html
+```
+Inputs: `cutting/cutting_fullday.json`, `passing/blanket_fullday.json`, `taping/taping_fullday_v11.json` (override with env `CH27_JSON`). Commit + push `index.html` to deploy on GitHub Pages.
+
+**CH27 evaluation (20 GT clips):**
+```bash
+cd taping && python3 eval_parallel.py --version v11
+```
+
+**CH27 training:**
+```bash
+cd taping
+python3 train_taping_classifier.py --per-table --classifier xgb           # toss models
+python3 train_taping_classifier.py --per-table --classifier xgb --load-model  # load models
+```
+
+**Ground-truth labeling (browser-based; writes `<clip>.labels.json` next to video):**
+```bash
+# CH27 (port 8785): 20 labeled 5-min clips in taping/gt_clips/
+cd taping && python3 gt_labeler_web.py gt_clips/gt_clip1_morning.mp4
+
+# CH21 (port 8787): 8 clips in passing/clips/, 3 labeled (1105_1110, 1115_1120, 1130_1135)
+cd passing && python3 gt_labeler_web.py clips/1105_1110.mp4
+```
+CH27 keys: ←/→ step frame · Shift+←/→ 1 s · Space play · Tab/T table · A load · D toss · Enter note · Backspace delete · Cmd+S save · Cmd+Z undo · R ROI overlay.
+CH21 keys: A=load · D=scale · Z=left_throw · C=right_throw · Cmd+S save.
+See `taping/gt_clips/MEMORY.md` for the labeling convention.
+
+**CH21 ROI calibrator:**
+```bash
+cd passing && python3 roi_calibrator_web.py "Passing Full Vid 9hr/NVR_ch21_...mp4"   # port 8781
+```
 
 ## Requirements
 
 ```bash
-pip install opencv-python numpy
-```
-
-## Usage
-
-**Count cuts from CH19 video:**
-```bash
-python3 cutting_counter.py /path/to/ch19_video.mp4 --output cutting_results.json
-```
-
-**Count blankets from CH21 video:**
-```bash
-python3 blanket_counter.py /path/to/ch21_video.mp4 --output blanket_results.json
-```
-
-**Process full day of NVR recordings (all three cameras):**
-```bash
-python3 run_full_day.py                  # All cameras
-python3 run_full_day.py --ch19-only      # Cutting only
-python3 run_full_day.py --ch21-only      # Passing only
-python3 run_full_day.py --ch27-only      # Taping only
-```
-Place NVR files in `frames/New Long video data/Cutting/`, `frames/New Long video data/Passing/`,
-and `Taping Cam27/` (CH27 supports nested subdirectories — `Tape/`, `Tape 2/`, etc).
-
-**Count taping cycles from a single CH27 video:**
-```bash
-python3 taping_counter.py /path/to/ch27_video.mp4 --version v2 --output taping_results.json
-python3 taping_counter.py /path/to/ch27_video.mp4 --version v1 --frame-step 2  # legacy v1, faster decode
-```
-
-**Calibrate v2 ROIs on a sample frame:**
-```bash
-python3 taping_roi_calibrator.py /path/to/sample_frame.png  # writes annotated PNG
-```
-
-**Label ground truth for the classifier (two interchangeable labelers):**
-
-```bash
-# RECOMMENDED — browser-based (uses native HTML5 video, works on any OS)
-python3 gt_labeler_web.py gt_clips/gt_clip1_morning.mp4
-# Open the printed local URL in Chrome.
-
-# Alternative — Tkinter desktop labeler (legacy; some macOS Tk builds paint
-# the image area blank, in which case use the web version)
-python3 gt_labeler.py gt_clips/gt_clip1_morning.mp4
-```
-
-Both write the SAME sidecar JSON schema: `<clip>.labels.json` next to the
-video. Both pre-populate suggested toss events from the v2 detector (cached
-to `<clip>.v2_detections.json`). Both use the same v2 ROIs from
-`taping_counter.py` for the on-canvas overlay so labels are consistent.
-
-Keyboard (both labelers): ←/→ step ±1 frame · Shift+←/→ step ±1 s · Space
-play · Tab (or T) toggle active table (LEFT↔RIGHT) · **A** mark load in the
-lower table ROI · **D** mark toss through the upper air ROI · Enter edit
-note · Backspace delete · Cmd+S save · Cmd+Z undo · R toggle ROI overlay ·
-? help.
-
-Pre-extracted 5-min training clips live in `gt_clips/`:
-- `gt_clip1_morning.mp4`        (10:35 wall clock — peak production)
-- `gt_clip2_prelunch.mp4`       (12:25 — slowdown into lunch)
-- `gt_clip3_postlunch.mp4`      (14:15 — post-lunch ramp-up)
-- `gt_clip4_afternoon_dark.mp4` (15:30 — afternoon, darker SKU mix)
-- `gt_clip5_endofday.mp4`       (18:45 — end-of-day slow pace)
-
-The `*.labels.json` sidecars ARE tracked in git (under the .gitignore
-exception `gt_clips/*.labels.json`); the .mp4 files are not (too big).
-The training pipeline reads the sidecars directly — see
-`train_taping_classifier.py` and the labeling convention in
-`gt_clips/MEMORY.md`.
-
-**Generate dashboard:**
-```bash
-python3 generate_dashboard.py
-```
-This reads `cutting_fullday.json` and `blanket_fullday.json`, then generates `blanket_tracker_dashboard.html`. Open in any browser.
-
-**Compare against ground truth (CH21):**
-```bash
-python3 compare_ground_truth.py blanket_count_1hr_v4.json
+pip install opencv-python numpy xgboost scikit-learn joblib
 ```
 
 ## Dashboard
 
-The dashboard is a single self-contained HTML file with embedded data — no server needed. Features:
-
-- **KPI cards**: Cuts, accepted, rejected, rates for both cameras
-- **Hourly breakdown table**: Per-hour stats with visual bars and confidence distribution
-- **Combined production timeline**: Dual-axis step chart showing both cameras over time
-- **Signal charts**: Raw brightness derivative (CH19) and scale/table signals (CH21)
-- **Production breakdown**: Adaptive interval (30-min for full day) grouped bar chart
-- **Session summary**: Key stats per camera
-
-Dark theme, Canvas API rendering, retina-aware. No external dependencies. Hosted on GitHub Pages.
-
-## Architecture
-
-```
-NVR Camera Feed (1920x1080 @ 25fps)
-    │
-    ├── CH19: cutting_counter.py
-    │   ├── Table ROI (820,240,1020,360) → brightness derivative
-    │   ├── Left-table ROI (600,240,820,360) → cross-validation
-    │   ├── Slide ROI (720,370,960,520) → motion metadata
-    │   └── Output: cutting_fullday.json (1,726 cuts)
-    │
-    ├── CH21: blanket_counter.py
-    │   ├── Scale ROI (1440,440,1520,500) → reference-frame diff
-    │   ├── Table ROI (980,340,1240,450) → texture std
-    │   └── Output: blanket_fullday.json (1,919 blankets)
-    │
-    ├── run_full_day.py (batch multi-segment processor)
-    │
-    └── generate_dashboard.py
-        └── blanket_tracker_dashboard.html → index.html (GitHub Pages)
-```
+Single self-contained HTML with embedded data — no server needed. Three tabs (CH27 · CH21 · CH19), dark theme, Canvas API charts: KPI cards, hourly/segment tables, cumulative timelines, signal charts, duration/confidence/interval distributions. Hosted on GitHub Pages (`index.html`).
 
 ## Key Learnings
 
-- **Derivative detection beats absolute thresholds**: Blanket color varies wildly (baseline 77-155), but the brightness *change* when a piece slides off is consistent
-- **Hysteresis prevents chattering**: Dead zone between ON/OFF thresholds eliminates state oscillation
-- **Physics-based filters work**: Min duration and min gap derived from actual worker pace
-- **Multi-scale catches different work phases**: 4-worker and 2-worker cutting produce fundamentally different signals
-- **Close-pair merge > echo suppression**: Double-detections aren't always weaker — they can be equally strong or stronger than the initial detection
+- **Derivative/texture detection beats absolute thresholds**: blanket color and lighting vary widely; change signals are consistent.
+- **Hysteresis prevents chattering**; physics-based min-duration/min-gap filters reject noise.
+- **Multi-scale catches different work phases** (CH19: 4-worker cuts vs 2-worker scissors).
+- **Learned pulse classifiers beat hand thresholds** where signal is subtle (CH27 F1 0.61 → 0.968).
+- **Post-processing matters as much as the model**: several CH27 bugs (cooldown overwrite, inverted override, NMS order, version gate) each cost ~0.003–0.005 F1.
+- **Evaluation must match production config**: CH27's 0.968 is in-sample on the 20 training clips; per-clip CV is ~0.88–0.90. Always check held-out/generalization before trusting a number.
+- **Cross-camera sanity checks** catch silent failures (e.g. CH19 v6 running ~2× plausible passing throughput).

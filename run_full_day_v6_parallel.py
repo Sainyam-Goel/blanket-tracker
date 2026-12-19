@@ -72,9 +72,9 @@ def main():
         return
 
     # Memory-bound: each worker holds ~500MB (frame buffers + HEVC decoder).
-    # 8 workers on an 8GB machine causes swap thrash (observed load 85+, 63MB
-    # free, workers starved to 30% CPU). Cap at 4.
-    workers = min(cpu_count(), len(existing), 4)
+    # 8 workers on an 8GB machine caused swap thrash (load 85+, 63MB free).
+    # This 16GB machine comfortably runs 6 workers (~3GB); keep below cores.
+    workers = min(cpu_count(), len(existing), 6)
     print(f"\nRunning {len(existing)} segments with {workers} parallel workers...\n")
 
     with Pool(workers) as pool:
@@ -121,7 +121,9 @@ def main():
     # Summary
     import numpy as np
 
-    # Post-merge temporal NMS — catches double-fires across segment boundaries
+    # Post-merge temporal NMS — catches double-fires across segment boundaries.
+    # Must match TapingCounter._apply_temporal_nms: prob DESC sort (strongest
+    # claims its window first) and the production 4.5s window.
     nms_suppressed = 0
     if all_events:
         per_tbl = {"left": [], "right": []}
@@ -132,23 +134,32 @@ def main():
         kept_all = []
         for tbl in ["left", "right"]:
             evts = sorted(per_tbl[tbl],
-                          key=lambda e: (e["time_sec"], -e.get("v4_prob", 0)))
+                          key=lambda e: (-e.get("v4_prob", 0), e["time_sec"]))
             kept = []
             for e in evts:
-                suppressed = False
-                for k in kept:
-                    if abs(e["time_sec"] - k["time_sec"]) <= 5.0:
-                        if e.get("v4_prob", 0) <= k.get("v4_prob", 0):
-                            suppressed = True
-                            break
-                if not suppressed:
-                    kept.append(e)
-                else:
+                if any(abs(e["time_sec"] - k["time_sec"]) <= 4.5 for k in kept):
                     all_suppressed.append({**e, "reason": "temporal_nms"})
                     nms_suppressed += 1
+                else:
+                    kept.append(e)
+            kept.sort(key=lambda e: e["time_sec"])
             kept_all.extend(kept)
-        all_events = kept_all
+        all_events = sorted(kept_all, key=lambda e: e["time_sec"])
         print(f"\n  [post-merge NMS] suppressed {nms_suppressed} boundary-crossing events")
+
+    # Recompute segment counts after post-merge NMS so segment rows sum to the
+    # final total (segments were originally counted before boundary NMS).
+    seg_counts = {s["segment_index"]: [0, 0] for s in segments}
+    for e in all_events:
+        c = seg_counts.get(e.get("segment"))
+        if c is None:
+            continue
+        if e.get("table") == "left":
+            c[0] += 1
+        elif e.get("table") == "right":
+            c[1] += 1
+    for s in segments:
+        s["left_cycles"], s["right_cycles"] = seg_counts[s["segment_index"]]
 
     L_all = [e for e in all_events if e.get("table") == "left"]
     R_all = [e for e in all_events if e.get("table") == "right"]

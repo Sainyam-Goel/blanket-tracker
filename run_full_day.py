@@ -283,7 +283,7 @@ def run_ch21(videos):
     return merged
 
 
-def run_ch27(videos, frame_step=1, version="v2"):
+def run_ch27(videos, frame_step=1, version="v11"):
     """Process all CH27 taping videos sequentially, merge with time offsets.
     ``frame_step`` advances raw frames N at a time (HEVC decode optimization).
     v2 algorithm requires consecutive frames for air-motion frame-difference,
@@ -359,6 +359,38 @@ def run_ch27(videos, frame_step=1, version="v2"):
         total_duration += seg_duration
         total_frames += seg_frames
         total_processing += seg_processing
+
+    # Post-merge temporal NMS across segment boundaries (prob DESC, 4.5s window,
+    # same rule as TapingCounter._apply_temporal_nms / run_full_day_v6_parallel.py).
+    if all_events:
+        per_tbl = {"left": [], "right": []}
+        for e in all_events:
+            if e.get("table") in per_tbl:
+                per_tbl[e["table"]].append(e)
+        kept_all = []
+        for tbl in ["left", "right"]:
+            evts = sorted(per_tbl[tbl],
+                          key=lambda e: (-e.get("v4_prob", 0), e["time_sec"]))
+            kept = []
+            for e in evts:
+                if any(abs(e["time_sec"] - k["time_sec"]) <= 4.5 for k in kept):
+                    all_suppressed.append({**e, "reason": "temporal_nms"})
+                else:
+                    kept.append(e)
+            kept.sort(key=lambda e: e["time_sec"])
+            kept_all.extend(kept)
+        all_events = sorted(kept_all, key=lambda e: e["time_sec"])
+        seg_counts = {s["segment_index"]: [0, 0] for s in segment_info}
+        for e in all_events:
+            c = seg_counts.get(e.get("segment"))
+            if c is None:
+                continue
+            if e.get("table") == "left":
+                c[0] += 1
+            elif e.get("table") == "right":
+                c[1] += 1
+        for s in segment_info:
+            s["left_cycles"], s["right_cycles"] = seg_counts[s["segment_index"]]
 
     # Merged summary
     L_all = [e for e in all_events if e.get("table") == "left"]
@@ -437,8 +469,10 @@ def main():
     ch19_output = CH19_OUTPUT_V6 if version == "v6" else CH19_OUTPUT
     print(f"CH19 variant: {version} → {ch19_output.name}")
 
-    ch19_videos = sorted_videos(CUTTING_DIR) if CUTTING_DIR.exists() else []
-    ch21_videos = sorted_videos(PASSING_DIR) if PASSING_DIR.exists() else []
+    # All three cameras keep their NVR files in nested folders (e.g.
+    # "Cutting Full Vid 9hr/", "Passing Full Vid 9hr/", "Tape 2/").
+    ch19_videos = sorted_videos(CUTTING_DIR, recursive=True) if CUTTING_DIR.exists() else []
+    ch21_videos = sorted_videos(PASSING_DIR, recursive=True) if PASSING_DIR.exists() else []
     ch27_videos = sorted_videos(TAPING_DIR, recursive=True) if TAPING_DIR.exists() else []
 
     print(f"CH19: {len(ch19_videos)} video files")
@@ -461,9 +495,10 @@ def main():
     elif "--ch21-only" in sys.argv:
         ch21_result = run_ch21(ch21_videos)
     elif "--ch27-only" in sys.argv:
-        # CH27 versions: v1 (combined activity, legacy) · v2 (air-motion peak,
-        # CV F1=0.21) · v4 (RandomForest pulse classifier, CV F1=0.91 — primary).
-        ch27_version = "v4"
+        # CH27 versions: v1/v2 legacy · v4 old RF · v11 production XGBoost.
+        # The parallel runner (run_full_day_v6_parallel.py) is faster; this
+        # sequential path is kept as a fallback and matches its NMS/merge.
+        ch27_version = "v11"
         if "--ch27-version" in sys.argv:
             idx = sys.argv.index("--ch27-version")
             if idx + 1 < len(sys.argv):
@@ -476,7 +511,7 @@ def main():
         if ch21_videos:
             ch21_result = run_ch21(ch21_videos)
         if ch27_videos:
-            ch27_result = run_ch27(ch27_videos, version="v4")
+            ch27_result = run_ch27(ch27_videos, version="v11")
 
     # Save results
     if ch19_result:
@@ -494,16 +529,17 @@ def main():
               f"{ch21_result['metadata']['duration_sec']/3600:.1f} hrs")
 
     if ch27_result:
-        # Routing: v4 = primary (default); v1/v2 → their own legacy files so
-        # the production output (taping_fullday.json) is never clobbered by
-        # an older variant
-        ver = ch27_result.get("metadata", {}).get("version", "v4")
+        # Routing: v1/v2 → legacy files · v11 (production) → taping_fullday_v11.json
+        # (the dashboard's input) · any other version → taping_fullday_<ver>.json.
+        ver = ch27_result.get("metadata", {}).get("version", "v11")
         if ver == "v1":
             out_path = CH27_OUTPUT_V1
         elif ver == "v2":
             out_path = CH27_OUTPUT_V2
+        elif ver == "v11":
+            out_path = BASE / "taping" / "taping_fullday_v11.json"
         else:
-            out_path = CH27_OUTPUT  # v4 (default)
+            out_path = BASE / "taping" / f"taping_fullday_{ver}.json"
         out_path.write_text(json.dumps(ch27_result, indent=2))
         print(f"\nCH27 saved to: {out_path}  (variant: {ver})")
         print(f"  {ch27_result['summary']['total_cycles']} cycles "
