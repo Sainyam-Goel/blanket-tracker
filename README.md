@@ -20,9 +20,9 @@ Built for a blanket factory in Panipat, Haryana. Processes 1920×1080 @ 25 fps N
 
 | Metric | Value |
 |--------|-------|
-| **Cycles detected** | 3,573 (LEFT 1,787, RIGHT 1,786) — post-merge NMS now matches the 4.5 s production window (previously a 5.0 s boundary pass silently cut 32 cycles) |
+| **Cycles detected** | 3,573 (LEFT 1,787, RIGHT 1,786) — post-merge NMS now matches the 4.5 s production window (previously a 5.0 s boundary pass silently cut 32 cycles; all 32 restored events sit 4.52–5.00 s after a same-table event) |
 | **Throughput** | ~397 cycles/hr (09:00–16:00 + 17:00–19:00 analysed) |
-| **Eval F1 (20 GT clips)** | **0.968** (P=0.962, R=0.973; in-sample — models trained on the same 20 clips) |
+| **Eval F1 (20 GT clips)** | **0.968** (P=0.962, R=0.973; in-sample — models trained on the same 20 clips; unchanged after full-day NMS fix — clip eval never used the buggy pass) |
 | **LEFT / RIGHT CV F1** | 0.901 ± 0.016 / 0.884 ± 0.027 (candidate level) |
 | **Load model v3 CV F1** | LEFT 0.883, RIGHT 0.926 |
 
@@ -44,7 +44,7 @@ Built for a blanket factory in Panipat, Haryana. Processes 1920×1080 @ 25 fps N
 | **Total blankets** | 1,804 | 1,919 |
 | **Reject rate** | 19.0% | 22.5% |
 | **Labeled-clip accuracy (3 clips, 82 cycles, existing GT)** | Accepted P=1.000 / R=0.967 (59/61, 0 FP); Rejected P=0.895 / R=0.810 (17/21 TP, 2 FP) | Accepted P=0.787 / R=0.787; Rejected P=0.303 / R=0.476 |
-| **1 hr video GT ranges (20 min analyzed: 0–12 min + 51:40–59:21)** | Accepted TP 70/72, FP 3; Rejected TP 14/22 | Accepted recall 66/72 (92%); reject recall 11/22 (50%) |
+| **Full-day output validated on 1 hr GT ranges (20 min analyzed: 0–12 min + 51:40–59:21, 5 s matching)** | Accepted **P=0.959 / R=0.972** (TP 70, FP 3, FN 2); Rejected **P=0.609 / R=0.636** (TP 14, FP 9, FN 8) | Accepted P=0.855 / R=0.917 (TP 66, FP 11, FN 6); Rejected P=0.275 / R=0.500 (TP 11, FP 29, FN 11) |
 
 **v5 classification (December 2026 rewrite):**
 1. Per-frame abs-diff motion in two throw sub-ROIs: left landing zone top 3/4 rows (`LEFT_THROW_DETECT_ROI`) and the top-left 2×2 core of the right landing zone (`RIGHT_THROW_DETECT_ROI`).

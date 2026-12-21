@@ -2,6 +2,82 @@
 
 ---
 
+# ✅ CH42 — CH21 v5 Throw-Motion Classifier + CH27 Full-Day NMS Fix (2026-12-19, verified 2026-12-21)
+
+## Headline
+
+**CH21 rewritten from scale/table heuristic (v4) to throw-direction motion classifier (v5).**
+On the production full-day output vs the documented 1 hr GT ranges (20 min analyzed, 5 s matching):
+- Accepted: **P 0.855 → 0.959, R 0.917 → 0.972** (TP 70, FP 3, FN 2 vs TP 66, FP 11, FN 6)
+- Rejected: **P 0.275 → 0.609, R 0.500 → 0.636** (TP 14, FP 9, FN 8 vs TP 11, FP 29, FN 11)
+
+**CH27 full-day NMS bug fixed** (post-merge pass was still 5.0 s time-ASC while production is 4.5 s prob-DESC).
+Full day **3,541 → 3,573 cycles** (L 1,787 / R 1,786). Added 32 events, removed 0; every added event sits 4.52–5.00 s after a same-table event. Clip eval F1 unchanged **0.968** (TP 688 / FP 27 / FN 19).
+
+## CH21 v5 — what changed
+
+**ROI regression fixed:** CH37 had overwritten `SCALE_ROI`/`TABLE_ROI` with the full-size labeler overlay boxes, which broke the scale detector (drift/stuck-loaded). Detector ROIs are now separate constants:
+- Detector: `SCALE_DETECT_ROI=(1440,440,1520,500)`, `TABLE_DETECT_ROI=(980,340,1240,450)`
+- Overlay (labeler/calibrator, unchanged): `SCALE_ROI=(1417,464,1614,670)`, `TABLE_ROI=(1148,279,1416,677)`
+- Throw sub-ROIs: `LEFT_THROW_DETECT_ROI=(769,692,1321,982)` (top 3/4 rows), `RIGHT_THROW_DETECT_ROI=(1334,692,1627,886)` (top-left 2×2 core of right landing zone)
+
+**Algorithm (`passing/blanket_counter.py`):**
+1. Per-frame mean abs-diff (gray, prev frame) in left/right throw sub-ROIs; stored as series alongside `scale_diff_series`.
+2. Smooth with 5-frame centred moving average (offline after the video).
+3. Left pulses: threshold 14.0, merge gaps ≤1.0 s, peak time. Keep only pulses with max `scale_diff >= 10.0` within ±1.5 s (scale-activity confirmation) → `blanket_accepted`.
+4. Right pulses: threshold 6.5, merge ≤2.5 s keeping strongest; suppress within ±5.0 s of an accepted left pulse (spill/one-throw-per-cycle) → `blanket_rejected`.
+5. Scale/table state machines remain for signal context (`frame_data`) but no longer gate counts. `projected_per_hour` uses accepted count.
+
+**Validation (existing labels only):**
+
+| Dataset | v4 (old) | v5 |
+|---|---|---|
+| 3 labeled clips (82 cycles) ACC | P 0.787 / R 0.787 | **P 1.000 / R 0.967** (59/61, 0 FP) |
+| 3 labeled clips REJ | P 0.303 / R 0.476 | **P 0.895 / R 0.810** (17/21 TP, 2 FP) |
+| Full-day seg1 (11:00–12:00) on 1 hr GT ranges ACC | P 0.855 / R 0.917 | **P 0.959 / R 0.972** |
+| Full-day seg1 on 1 hr GT ranges REJ | P 0.275 / R 0.500 | **P 0.609 / R 0.636** |
+
+Note: the 3 labeled clips lie inside the 1 hr video's first-12-min range (11:05–11:35); range b (51:40–59:21, scale occlusion) is the only non-overlapping check and rejects are weaker there (TP 2, FP 5, FN 2 after suppression). Thresholds were tuned on existing labels/GT — no held-out set yet.
+
+**Full-day rerun (`run_ch21_parallel.py`, new; `CH21_WORKERS` env, default 6):** 10 segments in parallel → `passing/blanket_fullday.json`.
+- v5: **1,462 accepted / 342 rejected / 1,804 total / 19.0% reject rate** (first hour 233 acc / 55 rej)
+- v4 was: 1,488 accepted / 431 rejected / 1,919 total / 22.5%
+
+**Known limits:** 2 occluded accepted blankets in clip 1115 (198 s, 219 s) dropped by the scale gate (max scale_diff ~7 < 10); rejects with weak/no right motion are missed (~8/22 FN on 1 hr ranges); some FP right pulses remain in the 52–59 min occluded period. ML V1 (`pass_classifier_v1.pkl`) is still standalone/unwired.
+
+## CH27 — what changed
+
+- `run_full_day_v6_parallel.py`: post-merge NMS now prob-DESC + 4.5 s (same as `TapingCounter._apply_temporal_nms`); removed global 5.0 s/time-ASC pass that was silently deleting 32 real 4.5–5.0 s cycles. Segment `left_cycles`/`right_cycles` recomputed from final events so segments sum to total (was 3,573 vs summary 3,541). Worker cap 6 on 16 GB machine.
+- `run_full_day.py`: recursive NVR discovery for CH19/CH21 (videos live in `... Full Vid 9hr/` subfolder), CH27 defaults to v11, routes v11 to `taping/taping_fullday_v11.json`, applies same boundary NMS.
+- `taping/taping_counter.py`: CLI default version `v11`, accepts v1/v2/v4/v7–v11.
+- `generate_unified_dashboard.py`: CH27 cumulative chart maps events to wall-clock via segment labels (fixes 1 h shift after missing 16:00–17:00 footage) and shades the gap.
+- Verified: full-day `summary == len(events) == sum(segments) == 3,573`; zero same-table pairs ≤4.5 s; `eval_parallel.py --version v11` F1 0.968 unchanged.
+
+## Files / outputs
+
+- `passing/blanket_counter.py` — v5 throw-motion classifier
+- `run_ch21_parallel.py` — new parallel CH21 full-day runner
+- `run_full_day.py`, `run_full_day_v6_parallel.py`, `taping/taping_counter.py`, `generate_unified_dashboard.py`
+- `taping/taping_fullday_v11.json` (3,573), `passing/blanket_fullday.json` (1,462/342, local-only), `index.html` regenerated
+- README rewritten; `.git` 5.2 GB orphan `tmp_pack_vM0saq` deleted (.git 5.4 GB → 235 MB)
+
+## Gotchas
+
+- Do not merge detector ROIs with the labeler overlay ROIs — the overlay boxes silently destroy v4 scale tracking.
+- Any post-merge NMS must use 4.5 s + prob-DESC; a 5.0 s pass drops 32 real cycles and makes full-day disagree with dashboard/clip config.
+- CH27 full-day total is 3,573 (not 3,541); 16:00–17:00 NVR footage is still missing.
+- Running `run_ch21_parallel.py` takes ~25–50 min CPU for 10 segments; `passing/blanket_fullday.json` is ignored by git (166 MB).
+- `PROJECT_NOTES.md` working tree contains an unrelated uncommitted pump-OCR research block at the top — not part of this project/commit.
+
+## Next
+
+1. CH21: label remaining 5 passing clips / improve reject recall and occlusion handling; add a committed eval script and held-out clip.
+2. CH27: human GT review of the 4 error-heavy clip-tables; held-out-clip split; recover missing 16:00–17:00 NVR hour.
+3. CH19: label a few afternoon clips to settle v5 vs v6.
+4. Tidy tracked legacy bloat (~330 MB of old full-day JSONs / 2 GT mp4s).
+
+---
+
 # ✅ CH41 — Taping: Dense-Clip Cooldown Fix + Air-Aware Override (2026-08-15)
 
 ## Headline
