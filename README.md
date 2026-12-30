@@ -124,7 +124,13 @@ export CH21_SOURCE='rtsp://...'         # the camera's 1920x1080 main stream; al
 python3 live_counter.py ch21            # counts to live/ch21_<date>.jsonl, Ctrl-C to stop
 python3 live_counter.py ch21 FILE.mp4   # replay a recording (prints only)
 ```
-Same models as the full-day counters; each event is reported about 10–15 s after it happens. It reconnects after a drop or freeze, but nothing is counted while the stream is down. Not yet tried on a real camera, and it does not feed the dashboard.
+Same models as the full-day counters; each event is reported about 10–15 s after it happens. It reconnects after a drop or freeze, but nothing is counted while the stream is down. Not yet tried on a real camera.
+
+**Live counts on the dashboard:** on the same computer, run this in the project folder and open http://localhost:8765
+```bash
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+A "Live today" panel appears once a counter receives video and updates every 5 seconds. The public GitHub page does not show it: live counts stay on that computer.
 
 On Windows, in PowerShell:
 ```powershell

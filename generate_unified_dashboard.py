@@ -468,6 +468,12 @@ TEMPLATE = r"""<!DOCTYPE html>
     .panel-grid-2 { grid-template-columns: 1fr; }
     .tab { font-size: 0.75rem; padding: 0.7rem 0.5rem; }
   }
+
+  /* Live counts (shown only while live_counter.py has a status file for today) */
+  #live { margin-bottom: 24px; }
+  #live .page-subtitle { margin-bottom: 12px; }
+  #live .kpi-label::before { content: '●'; margin-right: 6px; color: var(--muted); }
+  #live .on .kpi-label::before { color: var(--green); }
 </style>
 </head>
 <body>
@@ -481,6 +487,13 @@ TEMPLATE = r"""<!DOCTYPE html>
       <div class="duration-badge" id="badge-summary">--</div>
     </div>
   </header>
+
+  <!-- Live counts, filled from live/<camera>.json -->
+  <div id="live" hidden>
+    <div class="page-title">Live today</div>
+    <div class="page-subtitle">Counted from the camera feeds. The charts below are from the recorded day, not live.</div>
+    <div class="kpi-grid" id="live-cards"></div>
+  </div>
 
   <!-- Tab bar -->
   <div class="tab-bar" id="tab-bar">
@@ -2358,6 +2371,33 @@ window.addEventListener('resize', () => {
     if (currentCamera && CHART_REDRAWERS[currentCamera]) CHART_REDRAWERS[currentCamera]();
   }, 120);
 });
+
+// ═══════════════════════  LIVE COUNTS  ═══════════════════════
+const LIVE_NAMES = { ch27: 'CH27 · Taping', ch21: 'CH21 · Passing', ch19: 'CH19 · Cutting' };
+
+async function refreshLive() {
+  const cards = await Promise.all(Object.keys(LIVE_NAMES).map(async cam => {
+    try {
+      const r = await fetch(`live/${cam}.json`, { cache: 'no-store' });
+      if (!r.ok) return '';
+      const s = await r.json(), now = new Date(), seen = new Date(s.updated * 1000);
+      if (seen.toDateString() !== now.toDateString()) return '';
+      const on = s.connected && now - seen < 30000;
+      const total = Object.values(s.totals).reduce((a, b) => a + b, 0);
+      const parts = cam === 'ch19' ? 'cuts'
+        : (cam === 'ch21' ? ['accepted', 'rejected'] : ['left', 'right'])
+            .map(k => `${s.totals[k] || 0} ${k}`).join(' · ');
+      const state = on ? 'camera connected' : `no video since ${seen.toLocaleTimeString()}`;
+      return `<div class="kpi-card ${on ? 'on' : ''}"><div class="kpi-label">${LIVE_NAMES[cam]}</div>` +
+        `<div class="kpi-value">${total}</div><div class="kpi-sub">${parts}<br>${state}</div></div>`;
+    } catch { return ''; }
+  }));
+  document.getElementById('live-cards').innerHTML = cards.join('');
+  document.getElementById('live').hidden = !cards.some(Boolean);
+  setTimeout(refreshLive, 5000);
+}
+// The public page has no live files, so it does not look for them.
+if (location.protocol.startsWith('http') && !location.hostname.endsWith('github.io')) refreshLive();
 </script>
 </body>
 </html>"""

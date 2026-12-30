@@ -12,7 +12,8 @@ counter finishes what it has and reconnects; anything that happens while the
 stream is down is not counted.
 
 Counts from a stream are appended to live/<camera>_<date>.jsonl, and the day's
-totals carry on after a restart. Camera passwords are never printed or saved.
+totals carry on after a restart. live/<camera>.json holds the current totals for the
+dashboard. Camera passwords are never printed or saved.
 """
 import json
 import queue
@@ -26,7 +27,7 @@ import threading
 import time
 from collections import Counter, deque
 from datetime import datetime
-from os import environ, name as os_name
+from os import environ, name as os_name, replace
 from pathlib import Path
 
 import cv2
@@ -90,8 +91,8 @@ def label(event):
 class Counting:
     """Rolling window over one unbroken stretch of video."""
 
-    def __init__(self, cam, emit):
-        self.cam, self.emit = cam, emit
+    def __init__(self, cam, emit, report):
+        self.cam, self.emit, self.report = cam, emit, report
         self.frames = deque(maxlen=int(WINDOW_SEC * cam.mod.FPS))
         self.stamps = deque(maxlen=self.frames.maxlen)
         self.seen, self.done = 0, 0        # frames received; frames already searched for events
@@ -103,6 +104,7 @@ class Counting:
         self.seen += 1
         if self.seen % self.step == 0:
             self.search(self.seen - self.cam.settle)
+            self.report(True)
 
     def search(self, end):
         """report events in frames done..end-1, each frame searched exactly once"""
@@ -118,6 +120,8 @@ class Counting:
 
     def finish(self):
         self.search(self.seen)
+        if self.seen:                      # a failed reconnection keeps the time the video stopped
+            self.report(False)
 
 
 def hide(text):
@@ -173,11 +177,11 @@ def read_frames(cam, source, stream, out, stop):
     out.put(None)
 
 
-def session(cam, source, stream, emit):
+def session(cam, source, stream, emit, report):
     """count until the video ends, drops or stalls"""
     frames, stop = queue.Queue(maxsize=600), []
     threading.Thread(target=read_frames, args=(cam, source, stream, frames, stop), daemon=True).start()
-    counting = Counting(cam, emit)
+    counting = Counting(cam, emit, report)
     try:
         while True:
             item = frames.get(timeout=STALL_SEC)
@@ -207,23 +211,41 @@ def main():
     def day_file(day):
         return OUT_DIR / f"{name}_{day}.jsonl"
 
+    def day_totals(day):
+        if day not in totals:              # first use since the start or since midnight
+            old = day_file(day).read_text().splitlines() if day_file(day).exists() else []
+            totals.clear()
+            totals[day] = Counter(label(json.loads(x)) for x in old)
+        return totals[day]
+
+    def report(connected):
+        """tell the dashboard whether video is arriving, and today's totals"""
+        if not stream:
+            return
+        now = datetime.now()
+        OUT_DIR.mkdir(exist_ok=True)
+        new = OUT_DIR / f"{name}.json.new"
+        new.write_text(json.dumps({"connected": connected, "updated": now.timestamp(),
+                                   "day": now.date().isoformat(), "totals": day_totals(now.date().isoformat())}))
+        try:
+            replace(new, OUT_DIR / f"{name}.json")
+        except PermissionError:            # Windows, while the page is being served; the next one will do
+            pass
+
     def emit(event, stamp):
         if not stream:
             print(json.dumps(event), flush=True)
             return
         when = datetime.fromtimestamp(stamp)
         day = when.date().isoformat()
-        if day not in totals:              # first event since the start or since midnight
-            old = day_file(day).read_text().splitlines() if day_file(day).exists() else []
-            totals.clear()
-            totals[day] = Counter(label(json.loads(x)) for x in old)
-        totals[day][label(event)] += 1
+        today = day_totals(day)
+        today[label(event)] += 1
         record = {"time": when.isoformat(timespec="milliseconds"), **event}
         del record["time_sec"]
         OUT_DIR.mkdir(exist_ok=True)
         with day_file(day).open("a") as f:
             f.write(json.dumps(record) + "\n")
-        print(when.strftime("%H:%M:%S"), label(event), "| today", dict(totals[day]), flush=True)
+        print(when.strftime("%H:%M:%S"), label(event), "| today", dict(today), flush=True)
 
     for sig in ("SIGTERM", "SIGBREAK"):  # stop like Ctrl-C; SIGBREAK is Ctrl-Break on Windows
         if hasattr(signal, sig):
@@ -240,7 +262,7 @@ def main():
                 print(f"cannot reach the camera, trying again in {RETRY_SEC} s", file=sys.stderr, flush=True)
                 time.sleep(RETRY_SEC)
                 continue
-            seen = session(cam, source, stream, emit)
+            seen = session(cam, source, stream, emit, report)
             if not stream:
                 break
             print(f"{datetime.now():%H:%M:%S} stream ended after {seen / cam.mod.FPS:.0f} s of video, "

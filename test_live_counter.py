@@ -102,6 +102,8 @@ def check_stream():
         with log_path.open("w") as log:
             ok = run(folder, log, 2) == 0
             first = len(saved(folder))
+            status = json.loads((folder / "ch27.json").read_text())   # what the dashboard shows
+            ok &= not status["connected"] and sum(status["totals"].values()) == first
             ok &= run(folder, log, 1) == 0
         text, total = log_path.read_text(), len(saved(folder))
         print(text)
