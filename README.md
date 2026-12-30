@@ -68,6 +68,7 @@ blanket-tracker/
 ├── run_full_day_v6_parallel.py      # CH27 parallel full-day runner (production)
 ├── run_full_day.py                  # sequential multi-camera batch runner (CH19/CH21/CH27 v11)
 ├── live_counter.py                  # live counting from a camera stream (all 3 cameras)
+├── test_live_counter.py             # checks live_counter.py on Mac, Windows or Linux
 ├── compare_ground_truth.py          # CH21 GT comparison helper (1 hr timestamps)
 ├── discover_rois.py                 # ROI discovery helper
 ├── train_table_detector.py          # early table detector experiment
@@ -124,6 +125,17 @@ python3 live_counter.py ch21            # counts to live/ch21_<date>.jsonl, Ctrl
 python3 live_counter.py ch21 FILE.mp4   # replay a recording (prints only)
 ```
 Same models as the full-day counters; each event is reported about 10–15 s after it happens. It reconnects after a drop or freeze, but nothing is counted while the stream is down. Not yet tried on a real camera, and it does not feed the dashboard.
+
+On Windows, in PowerShell:
+```powershell
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg              # then open a new PowerShell window
+pip install opencv-python numpy xgboost scikit-learn scipy
+python test_live_counter.py             # about 3 minutes, must end with ALL OK
+$env:CH21_SOURCE = 'rtsp://...'
+python live_counter.py ch21
+```
+Stop with Ctrl-C; closing the window can lose the last few events. Set Windows to never sleep. If xgboost fails to load, install the Microsoft Visual C++ Redistributable (x64).
 
 **Regenerate dashboard:**
 ```bash

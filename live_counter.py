@@ -17,6 +17,7 @@ totals carry on after a restart. Camera passwords are never printed or saved.
 import json
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -187,6 +188,8 @@ def main():
     source = sys.argv[2] if len(sys.argv) == 3 else environ.get(f"{name.upper()}_SOURCE")
     if not source:
         raise SystemExit(f"set {name.upper()}_SOURCE to the camera's stream address")
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        raise SystemExit("ffmpeg and ffprobe were not found: install ffmpeg, then open a new terminal")
     cam, stream, totals = Camera(name), "://" in source, {}
 
     def day_file(day):
@@ -210,7 +213,9 @@ def main():
             f.write(json.dumps(record) + "\n")
         print(when.strftime("%H:%M:%S"), label(event), "| today", dict(totals[day]), flush=True)
 
-    signal.signal(signal.SIGTERM, signal.default_int_handler)   # stop like Ctrl-C
+    for sig in ("SIGTERM", "SIGBREAK"):  # stop like Ctrl-C; SIGBREAK is Ctrl-Break on Windows
+        if hasattr(signal, sig):
+            signal.signal(getattr(signal, sig), signal.default_int_handler)
     size = ""
     try:
         while True:

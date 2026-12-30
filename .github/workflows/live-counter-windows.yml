@@ -1,0 +1,18 @@
+name: Live counter on Windows
+on:
+  push:
+    paths: [live_counter.py, test_live_counter.py, .github/workflows/live-counter-windows.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: choco install ffmpeg -y --no-progress
+      - run: pip install opencv-python numpy xgboost scikit-learn scipy
+      - run: python test_live_counter.py
