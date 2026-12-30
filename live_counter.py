@@ -26,7 +26,7 @@ import threading
 import time
 from collections import Counter, deque
 from datetime import datetime
-from os import environ
+from os import environ, name as os_name
 from pathlib import Path
 
 import cv2
@@ -128,15 +128,27 @@ def rtsp_options(source):
     return ["-rtsp_transport", "tcp"] if source.startswith("rtsp") else []
 
 
+def kill(proc):
+    """on Windows `ffmpeg` can be a launcher, so its child has to be killed as well"""
+    if os_name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        proc.kill()
+
+
 def frame_size(source):
     """"1920x1080", or "" if the source cannot be opened"""
+    proc = subprocess.Popen(
+        ["ffprobe", "-v", "error", *rtsp_options(source), "-select_streams", "v:0", "-show_entries",
+         "stream=width,height", "-of", "csv=p=0:s=x", source],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
-        return subprocess.run(
-            ["ffprobe", "-v", "error", *rtsp_options(source), "-select_streams", "v:0", "-show_entries",
-             "stream=width,height", "-of", "csv=p=0:s=x", source],
-            capture_output=True, text=True, timeout=STALL_SEC).stdout.split("\n")[0].strip("x \r")
+        return proc.communicate(timeout=STALL_SEC)[0].split("\n")[0].strip("x \r")
     except subprocess.TimeoutExpired:
         return ""
+    finally:
+        if proc.poll() is None:
+            kill(proc)
 
 
 def read_frames(cam, source, stream, out, stop):
@@ -147,7 +159,7 @@ def read_frames(cam, source, stream, out, stop):
             ["ffmpeg", "-nostdin", "-v", "error", "-hwaccel", "auto", *rtsp_options(source), "-i", source, "-an",
              "-vf", f"fps={cam.mod.FPS},{cam.filter}", "-pix_fmt", cam.pixels, "-f", "rawvideo", "-"],
             stdout=subprocess.PIPE, stderr=log)
-        stop.append(proc.kill)
+        stop.append(proc)
         while True:
             raw = proc.stdout.read(size)
             if len(raw) < size:
@@ -175,8 +187,8 @@ def session(cam, source, stream, emit):
     except queue.Empty:
         print(f"no video for {STALL_SEC} s", file=sys.stderr, flush=True)
     finally:
-        for kill in stop:
-            kill()
+        for proc in stop:
+            kill(proc)
         counting.finish()
     return counting.seen
 
