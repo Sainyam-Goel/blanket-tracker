@@ -67,6 +67,7 @@ blanket-tracker/
 ├── generate_unified_dashboard.py    # unified 3-tab generator → writes index.html
 ├── run_full_day_v6_parallel.py      # CH27 parallel full-day runner (production)
 ├── run_full_day.py                  # sequential multi-camera batch runner (CH19/CH21/CH27 v11)
+├── live_counter.py                  # live counting from a camera stream (all 3 cameras)
 ├── compare_ground_truth.py          # CH21 GT comparison helper (1 hr timestamps)
 ├── discover_rois.py                 # ROI discovery helper
 ├── train_table_detector.py          # early table detector experiment
@@ -115,6 +116,14 @@ python3 passing/blanket_counter.py /path/to/ch21_video.mp4 --output pass.json
 python3 taping/taping_counter.py /path/to/ch27_video.mp4 --output taping.json   # default v11
 python3 taping/taping_counter.py video.mp4 --version v1 --frame-step 2          # legacy
 ```
+
+**Live counting (one process per camera):**
+```bash
+export CH21_SOURCE='rtsp://...'         # the camera's 1920x1080 main stream; also CH19_SOURCE, CH27_SOURCE
+python3 live_counter.py ch21            # counts to live/ch21_<date>.jsonl, Ctrl-C to stop
+python3 live_counter.py ch21 FILE.mp4   # replay a recording (prints only)
+```
+Same models as the full-day counters; each event is reported about 10–15 s after it happens. It reconnects after a drop or freeze, but nothing is counted while the stream is down. Not yet tried on a real camera, and it does not feed the dashboard.
 
 **Regenerate dashboard:**
 ```bash

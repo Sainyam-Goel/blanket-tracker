@@ -12,6 +12,9 @@ taping/taping_test_*.json
 taping/taping_sample*.json
 taping/test_short.json
 
+# Live counts (local only)
+live/
+
 # Video source data (local only, too large for git)
 taping/Taping Cam27/
 cutting/Cutting Full Vid 9hr/
