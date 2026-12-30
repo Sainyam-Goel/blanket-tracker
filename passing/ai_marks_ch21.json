@@ -1,0 +1,1449 @@
+{
+ "marked_by": "Claude, from video frames, 30 Dec 2026. Not checked by a person, not ground truth.",
+ "kinds": {
+  "left": "thrown left onto the accepted pile",
+  "right": "thrown right (reject)",
+  "dropped": "dropped unfolded beside the table (reject)",
+  "none": "looks like a drop but is not one"
+ },
+ "time": "seconds from the start of that hour's video file",
+ "stretches": [
+  {
+   "hour": 12,
+   "start": 2556,
+   "end": 3036,
+   "throws": [
+    {
+     "time_sec": 2562.87,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2570.19,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2584.94,
+     "kind": "right"
+    },
+    {
+     "time_sec": 2593.1,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2603.41,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2612.65,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2622.13,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2631.84,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2640.48,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2649.59,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2660.51,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2670.1,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2682.34,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2693.61,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2705.13,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2751.07,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2758.15,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2765.82,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2772.42,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2783.81,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2794.49,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2803.01,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2812.96,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2820.28,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2834.91,
+     "kind": "right"
+    },
+    {
+     "time_sec": 2844.39,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2852.9,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2861.06,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2869.34,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2878.09,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2886.73,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2903.16,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2910.6,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2920.55,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2928.83,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2937.95,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2946.1,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2953.78,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2961.7,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2971.77,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2981.4,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2989.52,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2997.56,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3035.58,
+     "kind": "left"
+    }
+   ],
+   "unclear": []
+  },
+  {
+   "hour": 14,
+   "start": 1051,
+   "end": 1531,
+   "throws": [
+    {
+     "time_sec": 1056.69,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1062.81,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1069.89,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1076.37,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1082.84,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1089.56,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1096.16,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1102.87,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1110.07,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1116.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1124.35,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1132.74,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1139.58,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1147.97,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1159.97,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1167.17,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1175.2,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1184.2,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1190.68,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1197.15,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1203.99,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1211.31,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1218.02,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1224.62,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1231.46,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1238.29,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1246.33,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1254.25,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1263.36,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1273.32,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1283.75,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1292.15,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1300.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1309.18,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1316.98,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1325.74,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1337.73,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1347.33,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1355.84,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1381.75,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1390.39,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1398.9,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1406.94,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1414.62,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1421.33,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1433.0,
+     "kind": "dropped"
+    },
+    {
+     "time_sec": 1442.21,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1450.48,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1459.6,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1473.03,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1484.91,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1499.54,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1513.09,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1522.21,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1530.85,
+     "kind": "left"
+    }
+   ],
+   "unclear": []
+  },
+  {
+   "hour": 15,
+   "start": 3043,
+   "end": 3523,
+   "throws": [
+    {
+     "time_sec": 3048.3,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3057.77,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3068.3,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3084.4,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3095.68,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3104.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3116.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3132.02,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3145.94,
+     "kind": "dropped"
+    },
+    {
+     "time_sec": 3156.85,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3168.25,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3176.76,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3184.8,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3202.19,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3242.49,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3251.73,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3261.56,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3294.19,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3314.1,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3322.98,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3330.17,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3338.21,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3348.41,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3356.44,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3372.16,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3384.27,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3393.39,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3407.3,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3432.85,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3446.4,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3454.56,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3462.12,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3469.55,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3477.11,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3486.23,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3494.02,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3502.06,
+     "kind": "left"
+    }
+   ],
+   "unclear": [
+    3306.3
+   ]
+  },
+  {
+   "hour": 16,
+   "start": 2833,
+   "end": 3313,
+   "throws": [
+    {
+     "time_sec": 2835.27,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2841.51,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2849.55,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2858.18,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2867.3,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2883.61,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2891.17,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2898.72,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2907.12,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2915.64,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2923.07,
+     "kind": "left"
+    },
+    {
+     "time_sec": 2931.71,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3120.6,
+     "kind": "dropped"
+    },
+    {
+     "time_sec": 3138.02,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3146.54,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3152.89,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3161.77,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3171.24,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3178.08,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3186.24,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3193.43,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3200.15,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3206.51,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3214.67,
+     "kind": "dropped"
+    },
+    {
+     "time_sec": 3222.34,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3228.82,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3235.42,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3244.89,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3253.41,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3260.49,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3268.04,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3274.64,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3282.08,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3288.91,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3295.51,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3302.23,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3312.3,
+     "kind": "right"
+    }
+   ],
+   "unclear": []
+  },
+  {
+   "hour": 17,
+   "start": 3035,
+   "end": 3515,
+   "throws": [
+    {
+     "time_sec": 3064.37,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3074.69,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3082.96,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3090.28,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3121.23,
+     "kind": "dropped"
+    },
+    {
+     "time_sec": 3136.82,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3144.14,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3151.57,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3158.65,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3167.17,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3173.76,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3182.76,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3189.12,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3195.71,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3202.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3211.07,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3220.06,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3227.62,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3233.74,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3239.85,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3245.85,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3252.45,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3259.77,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3267.44,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3276.8,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3283.52,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3290.71,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3300.19,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3306.54,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3314.1,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3326.1,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3337.1,
+     "kind": "right"
+    },
+    {
+     "time_sec": 3342.17,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3350.33,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3362.56,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3374.67,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3385.47,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3393.15,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3400.22,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3406.82,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3416.06,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3423.01,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3429.85,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3437.53,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3445.92,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3453.12,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3462.36,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3469.55,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3479.15,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3488.74,
+     "kind": "left"
+    },
+    {
+     "time_sec": 3512.61,
+     "kind": "left"
+    }
+   ],
+   "unclear": []
+  },
+  {
+   "hour": 18,
+   "start": 1340,
+   "end": 1820,
+   "throws": [
+    {
+     "time_sec": 1341.45,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1348.77,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1355.72,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1362.56,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1371.08,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1380.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1388.35,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1396.27,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1403.34,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1410.66,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1417.62,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1433.93,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1442.09,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1451.2,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1458.28,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1466.43,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1473.27,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1480.23,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1486.47,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1492.7,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1499.9,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1507.82,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1518.73,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1525.33,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1534.2,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1541.88,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1550.16,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1557.83,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1564.07,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1570.19,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1576.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1583.5,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1590.58,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1602.21,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1668.07,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1676.46,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1684.74,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1693.61,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1700.81,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1706.93,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1714.37,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1726.6,
+     "kind": "right"
+    },
+    {
+     "time_sec": 1735.84,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1744.47,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1751.79,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1762.58,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1770.86,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1779.26,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1786.93,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1794.37,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1804.45,
+     "kind": "left"
+    },
+    {
+     "time_sec": 1814.16,
+     "kind": "left"
+    }
+   ],
+   "unclear": []
+  }
+ ],
+ "single_moments": [
+  {
+   "hour": 15,
+   "time_sec": 2034.26,
+   "kind": "dropped"
+  },
+  {
+   "hour": 12,
+   "time_sec": 1688.58,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 2423.73,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 621.17,
+   "kind": "dropped"
+  },
+  {
+   "hour": 13,
+   "time_sec": 3501.94,
+   "kind": "dropped"
+  },
+  {
+   "hour": 14,
+   "time_sec": 3553.76,
+   "kind": "dropped"
+  },
+  {
+   "hour": 12,
+   "time_sec": 776.38,
+   "kind": "dropped"
+  },
+  {
+   "hour": 12,
+   "time_sec": 1903.4,
+   "kind": "dropped"
+  },
+  {
+   "hour": 17,
+   "time_sec": 891.53,
+   "kind": "dropped"
+  },
+  {
+   "hour": 16,
+   "time_sec": 910.48,
+   "kind": "dropped"
+  },
+  {
+   "hour": 17,
+   "time_sec": 1771.46,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 1346.37,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 1538.88,
+   "kind": "dropped"
+  },
+  {
+   "hour": 17,
+   "time_sec": 2530.49,
+   "kind": "dropped"
+  },
+  {
+   "hour": 12,
+   "time_sec": 1404.66,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 3191.88,
+   "kind": "dropped"
+  },
+  {
+   "hour": 18,
+   "time_sec": 903.04,
+   "kind": "dropped"
+  },
+  {
+   "hour": 17,
+   "time_sec": 765.7,
+   "kind": "dropped"
+  },
+  {
+   "hour": 17,
+   "time_sec": 630.52,
+   "kind": "dropped"
+  },
+  {
+   "hour": 14,
+   "time_sec": 1589.62,
+   "kind": "dropped"
+  },
+  {
+   "hour": 18,
+   "time_sec": 936.27,
+   "kind": "dropped"
+  },
+  {
+   "hour": 15,
+   "time_sec": 1936.15,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 1484.07,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 375.63,
+   "kind": "dropped"
+  },
+  {
+   "hour": 12,
+   "time_sec": 108.39,
+   "kind": "dropped"
+  },
+  {
+   "hour": 18,
+   "time_sec": 2012.79,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 465.48,
+   "kind": "dropped"
+  },
+  {
+   "hour": 17,
+   "time_sec": 471.23,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 697.6,
+   "kind": "dropped"
+  },
+  {
+   "hour": 11,
+   "time_sec": 3494.4,
+   "kind": "dropped"
+  },
+  {
+   "hour": 12,
+   "time_sec": 595.02,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 628.0,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 113.31,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 587.82,
+   "kind": "none"
+  },
+  {
+   "hour": 13,
+   "time_sec": 2200.15,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 609.77,
+   "kind": "none"
+  },
+  {
+   "hour": 13,
+   "time_sec": 100.48,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 436.09,
+   "kind": "none"
+  },
+  {
+   "hour": 11,
+   "time_sec": 1636.52,
+   "kind": "none"
+  },
+  {
+   "hour": 15,
+   "time_sec": 2112.11,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 532.89,
+   "kind": "none"
+  },
+  {
+   "hour": 11,
+   "time_sec": 3102.15,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 239.13,
+   "kind": "none"
+  },
+  {
+   "hour": 15,
+   "time_sec": 1134.42,
+   "kind": "none"
+  },
+  {
+   "hour": 18,
+   "time_sec": 1062.93,
+   "kind": "none"
+  },
+  {
+   "hour": 16,
+   "time_sec": 2172.56,
+   "kind": "none"
+  },
+  {
+   "hour": 14,
+   "time_sec": 2764.98,
+   "kind": "none"
+  },
+  {
+   "hour": 14,
+   "time_sec": 3039.66,
+   "kind": "none"
+  },
+  {
+   "hour": 14,
+   "time_sec": 3335.57,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 572.95,
+   "kind": "none"
+  },
+  {
+   "hour": 15,
+   "time_sec": 1392.91,
+   "kind": "none"
+  },
+  {
+   "hour": 16,
+   "time_sec": 1065.93,
+   "kind": "none"
+  },
+  {
+   "hour": 18,
+   "time_sec": 439.21,
+   "kind": "none"
+  },
+  {
+   "hour": 12,
+   "time_sec": 188.88,
+   "kind": "none"
+  },
+  {
+   "hour": 16,
+   "time_sec": 1458.4,
+   "kind": "none"
+  },
+  {
+   "hour": 17,
+   "time_sec": 2023.11,
+   "kind": "none"
+  }
+ ],
+ "note": "The 'unclear' moment in hour 15 (3306.3 s) is a folded blanket thrown to the far upper left. The human labels mark such throws as rejects (964 s and 1091 s in hour 11), so it is most likely a reject that both counters miss. Left out of training and scoring."
+}

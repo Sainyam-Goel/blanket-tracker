@@ -2,6 +2,48 @@
 
 ---
 
+# ✅ CH43 — Motion-Grid Counters for All Three Cameras (2026-12-30)
+
+## Headline
+
+All three dashboard counts now come from the same kind of design: the work area as a grid of cells (motion, direction, brightness change) at a few frames per second, and averaged XGBoost models that answer "is it happening now?". The old counters are kept as backups.
+
+| Camera | Old | New | Unseen footage: new (right / false / missed) | Old on the same footage |
+|---|---|---|---|---|
+| CH27 taping (`taping/motion_grid.py`, v14) | 3,573 | **3,662** | F1 0.997 (627 tosses, 2 false, 2 missed) | not comparable, see README |
+| CH21 passing (`passing/throw_grid.py`) | 1,462 acc / 342 rej | **1,737 acc / 310 rej** | acc 246 / 3 / 1, rej 26 / 3 / 0 | acc 194 / 7 / 53, rej 21 / 9 / 5 |
+| CH19 cutting (`cutting/slide_grid.py`) | 1,726 | **1,673** | 178 / 1 / 3 | v5 80 / 26 / 101, v6 168 / 79 / 13 |
+
+CH19's totals are close only because v5's false counts and misses cancel out (14:00 file: v5 67, new 201, mostly dark blankets).
+
+## Gotchas
+
+- **Who marked the test footage:** CH27 was scored on the human label files. The CH21 and CH19 tests use Claude's marks from still frames (`passing/ai_marks_ch21.json`, `cutting/ai_marks_ch19.json`). These are not human ground truth. No label file was changed.
+- **One day per camera** (CH27 28 Apr, CH21/CH19 27 Feb 2026). Another day, camera position or product is untested.
+- **CH19 human ground truth** is 46 whole-second times in two windows of the first hour; v5 was tuned on that hour. The "32/32, 14/14, 0 FP" figure does not carry over to the rest of the day.
+- **CH19 training needs the weak-contrast copies** (`fit` in `slide_grid.py`); without them dark blankets are missed.
+- **CH19 breaks** on the dashboard are now 2+ minutes without a cut. v5's breaks only cover an empty white table, so idle time with cloth left on it (much of 12:00–14:00) counted as active: 6.3 h active before, 2.9 h now. Rates before and after are not comparable.
+- **CH21 known gap:** throws to the far upper left (rejects) are sometimes missed.
+- `cutting/slide_grid.py` imports the feature code from `passing/throw_grid.py`; a change there needs both retrained.
+
+## How to run
+
+```bash
+python3 taping/motion_grid.py day
+python3 passing/throw_grid.py day       # also: train, test, count VIDEO
+python3 cutting/slide_grid.py day       # also: train, test, count VIDEO
+python3 generate_unified_dashboard.py
+```
+
+Backups: set `CH27_JSON=taping/taping_fullday_v11.json`, `CH21_JSON=passing/blanket_fullday.json` or `CH19_JSON=cutting/cutting_fullday.json` when running the generator.
+
+## Open
+
+- Should CH19 count single pieces being trimmed and pushed off (about 39:22–42:48 of the 11:00 file, 10:18–12:55 of the 15:00 file) and "discard" cuts? The new counter mostly leaves the trimmed pieces out.
+- A human-marked check on another day's footage for all three cameras.
+
+---
+
 # ✅ CH42 — CH21 v5 Throw-Motion Classifier + CH27 Full-Day NMS Fix (2026-12-19, verified 2026-12-21)
 
 ## Headline

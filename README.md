@@ -10,9 +10,9 @@ Built for a blanket factory in Panipat, Haryana. Processes 1920×1080 @ 25 fps N
 
 | Camera | Station | What It Counts | Method |
 |--------|---------|----------------|--------|
-| **CH19** | Cutting Table | Blanket cuts (pieces sliding off table) | Multi-scale brightness derivative detection (`cutting/cutting_counter.py`, v5-robust default, v6-permissive optional) |
-| **CH21** | Passing Station | Accepted (weighed) + rejected blankets | v5: throw-direction motion (accepted = left toss, rejected = right toss) in calibrated landing ROIs + scale-activity confirmation (`passing/blanket_counter.py`; ML classifier V1 in `passing/train_pass_classifier.py` in progress) |
-| **CH27** | Taping Station | Cycles per table (LEFT + RIGHT) | v11: per-table XGBoost toss classifier (30 features, 20 GT clips) + load model v3 cycle-confirm gate + temporal NMS/cooldown 4.5 s + air-aware override (`taping/taping_counter.py`) |
+| **CH19** | Cutting Table | Blanket cuts (pieces sliding off table) | Slide-grid motion classifier (`cutting/slide_grid.py`, on the dashboard); backup: multi-scale brightness derivative (`cutting/cutting_counter.py`, v5-robust, v6-permissive optional) |
+| **CH21** | Passing Station | Accepted + rejected blankets | Throw grid: motion-grid classifier for thrown left (accepted), thrown right or dropped beside the table (rejected) (`passing/throw_grid.py`, 2 XGBoost models averaged). Backup: v5 (`passing/blanket_counter.py`) |
+| **CH27** | Taping Station | Cycles per table (LEFT + RIGHT) | v14: motion-grid toss classifier (`taping/motion_grid.py`, 3 XGBoost models averaged, 18 GT clips). Backup: v11 (`taping/taping_counter.py`) |
 
 ## Results (as shown on the dashboard)
 
@@ -20,24 +20,29 @@ Built for a blanket factory in Panipat, Haryana. Processes 1920×1080 @ 25 fps N
 
 | Metric | Value |
 |--------|-------|
-| **Cycles detected** | 3,573 (LEFT 1,787, RIGHT 1,786) — post-merge NMS now matches the 4.5 s production window (previously a 5.0 s boundary pass silently cut 32 cycles; all 32 restored events sit 4.52–5.00 s after a same-table event) |
-| **Throughput** | ~397 cycles/hr (09:00–16:00 + 17:00–19:00 analysed) |
-| **Eval F1 (20 GT clips)** | **0.968** (P=0.962, R=0.973; in-sample — models trained on the same 20 clips; unchanged after full-day NMS fix — clip eval never used the buggy pass) |
-| **LEFT / RIGHT CV F1** | 0.901 ± 0.016 / 0.884 ± 0.027 (candidate level) |
-| **Load model v3 CV F1** | LEFT 0.883, RIGHT 0.926 |
+| **Cycles detected** | 3,662 (LEFT 1,797, RIGHT 1,865) with v14. The v11 backup counts 3,573 (LEFT 1,787, RIGHT 1,786) |
+| **Throughput** | ~407 cycles/hr (09:00–16:00 + 17:00–19:00 analysed) |
+| **v14 F1 (18 GT clips, unseen)** | **0.997** (627 tosses, 2 false, 2 missed; each part of the day held out in turn; back-to-back tosses counted separately, so not comparable with the v11 rows) |
+| **v11 eval F1 (20 GT clips)** | **0.968** (P=0.962, R=0.973; in-sample — models trained on the same 20 clips; unchanged after full-day NMS fix — clip eval never used the buggy pass) |
+| **v11 LEFT / RIGHT CV F1** | 0.901 ± 0.016 / 0.884 ± 0.027 (candidate level) |
+| **v11 load model v3 CV F1** | LEFT 0.883, RIGHT 0.926 |
 
 ### CH19 Cutting — 27 Feb 2026, 11:00–18:35 (7.6 hrs)
 
 | Metric | Value |
 |--------|-------|
-| **Cuts detected (v5-robust)** | 1,726 |
+| **Cuts detected (slide grid, on the dashboard)** | 1,673 |
+| **Slide grid on 8 fresh 2-min stretches, each hour held out** | 178 right / 1 false / 3 missed (v5: 80 / 26 / 101; v6: 168 / 79 / 13). Marked by Claude from still frames (`cutting/ai_marks_ch19.json`), not by a person; unclear moments left out |
+| **Cuts detected (v5-robust, backup)** | 1,726 |
 | **Cuts detected (v6-permissive, opt-in)** | 3,061 |
 | **v5 active rate** | 4.6 cuts/min |
 | **1 hr GT (4-worker / 2-worker recall)** | 32/32, 14/14; 0 FP (validated on first hour only) |
 
 ### CH21 Passing — 27 Feb 2026, 11:00–18:35 (7.6 hrs)
 
-| Metric | v5 (current) | v4 (previous) |
+**Throw grid (on the dashboard):** accepted 1,737, rejected 310, total 2,047, reject rate 15.1%. In six random 8-minute stretches from hours 12–18, each hour held out of training: accepted 246 right / 3 false / 1 missed (v5: 194 / 7 / 53), rejected 26 / 3 / 0 (v5: 21 / 9 / 5). Those stretches were marked by Claude from still frames (`passing/ai_marks_ch21.json`), not by a person. Known gap: throws to the far upper left (rejects) are sometimes missed.
+
+| Metric | v5 (backup) | v4 (previous) |
 |--------|--------------|---------------|
 | **Accepted (weighed)** | 1,462 | 1,488 |
 | **Rejected** | 342 | 431 |
@@ -66,9 +71,9 @@ blanket-tracker/
 ├── discover_rois.py                 # ROI discovery helper
 ├── train_table_detector.py          # early table detector experiment
 ├── PROJECT_NOTES.md                 # detailed version history + technical notes
-├── cutting/                         # CH19 — cutting_counter.py + cutting_fullday*.json + NVR videos
+├── cutting/                         # CH19 — slide_grid.py (production), cutting_counter.py + cutting_fullday*.json + NVR videos
 ├── passing/                         # CH21 — blanket_counter.py, train_pass_classifier.py,
-│                                    #   gt_labeler_web.py, roi_calibrator_web.py, clips/ (8 clips, 3 labeled)
+│                                    #   throw_grid.py (production), gt_labeler_web.py, roi_calibrator_web.py, clips/ (8 clips, 3 labeled)
 └── taping/                          # CH27 — taping_counter.py, train_taping_classifier.py,
                                      #   train_load_model*.py, eval_parallel.py, gt_labeler_web.py,
                                      #   gt_clips/ (20 labeled clips), models + metadata, NVR videos
@@ -80,15 +85,22 @@ Video source files and large output JSONs are local-only (see `.gitignore`).
 
 **Process CH27 full day (production):**
 ```bash
-python3 run_full_day_v6_parallel.py     # writes taping/taping_fullday_v11.json
+python3 taping/motion_grid.py day       # writes taping/taping_fullday_motion_grid_v14.json (dashboard input)
+python3 run_full_day_v6_parallel.py     # backup model: writes taping/taping_fullday_v11.json
 ```
 
-**Process CH21 full day in parallel (recommended, ~6 workers):**
+**Process CH21 full day:**
 ```bash
-python3 run_ch21_parallel.py            # writes passing/blanket_fullday.json
+python3 passing/throw_grid.py day       # writes passing/passing_fullday_throw_grid.json (dashboard counts)
+python3 run_ch21_parallel.py            # backup counter + scale/table signal: writes passing/blanket_fullday.json
 ```
 
-**Process CH19 + CH21 + CH27 sequentially:**
+**Process CH19 full day:**
+```bash
+python3 cutting/slide_grid.py day       # writes cutting/cutting_fullday_slide_grid.json (dashboard counts)
+```
+
+**Process CH19 + CH21 + CH27 sequentially (backup counters):**
 ```bash
 python3 run_full_day.py                 # all cameras, CH27 defaults to v11
 python3 run_full_day.py --ch19-only     # cutting only
@@ -106,9 +118,9 @@ python3 taping/taping_counter.py video.mp4 --version v1 --frame-step 2          
 
 **Regenerate dashboard:**
 ```bash
-python3 generate_unified_dashboard.py   # reads the three fullday JSONs, writes index.html
+python3 generate_unified_dashboard.py   # reads the fullday JSONs, writes index.html
 ```
-Inputs: `cutting/cutting_fullday.json`, `passing/blanket_fullday.json`, `taping/taping_fullday_v11.json` (override with env `CH27_JSON`). Commit + push `index.html` to deploy on GitHub Pages.
+Inputs: `cutting/cutting_fullday_slide_grid.json` (counts; for the backup counter set env `CH19_JSON=cutting/cutting_fullday.json`), `cutting/cutting_fullday.json` (brightness signal), `passing/passing_fullday_throw_grid.json` (counts; for the backup counter set env `CH21_JSON=passing/blanket_fullday.json`), `passing/blanket_fullday.json` (scale/table signal), `taping/taping_fullday_motion_grid_v14.json` (for the backup model set env `CH27_JSON=taping/taping_fullday_v11.json`). Commit + push `index.html` to deploy on GitHub Pages.
 
 **CH27 evaluation (20 GT clips):**
 ```bash

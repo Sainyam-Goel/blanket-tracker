@@ -2,9 +2,11 @@
 """Generate the unified Blanket Tracker dashboard — one HTML, three camera tabs.
 
 Reads:
-    cutting/cutting_fullday.json     (CH19)
-    passing/blanket_fullday.json     (CH21)
-    taping/taping_fullday_v11.json   (CH27)
+    cutting/cutting_fullday_slide_grid.json      (CH19 counts; set CH19_JSON=cutting/cutting_fullday.json for the backup v5 counter)
+    cutting/cutting_fullday.json     (CH19 brightness signal, always read)
+    passing/passing_fullday_throw_grid.json      (CH21 counts; set CH21_JSON=passing/blanket_fullday.json for the backup v5 counter)
+    passing/blanket_fullday.json     (CH21 scale + table signal, always read)
+    taping/taping_fullday_motion_grid_v14.json   (CH27; set CH27_JSON=taping/taping_fullday_v11.json for the backup model)
 
 Writes:
     index.html    (the live root for sainyam-goel.github.io/blanket-tracker/)
@@ -25,9 +27,12 @@ from datetime import datetime
 from pathlib import Path
 
 BASE = Path(__file__).parent
-CH19_JSON = BASE / "cutting" / "cutting_fullday.json"
-CH21_JSON = BASE / "passing" / "blanket_fullday.json"
-CH27_JSON = Path(os.environ.get("CH27_JSON", str(BASE / "taping" / "taping_fullday_v11.json")))
+CH19_SIGNAL_JSON = BASE / "cutting" / "cutting_fullday.json"
+CH19_JSON = Path(os.environ.get("CH19_JSON", str(BASE / "cutting" / "cutting_fullday_slide_grid.json")))
+CH19_BREAK_SEC = 120  # slide grid: this long without a cut is a break
+CH21_SIGNAL_JSON = BASE / "passing" / "blanket_fullday.json"
+CH21_JSON = Path(os.environ.get("CH21_JSON", str(BASE / "passing" / "passing_fullday_throw_grid.json")))
+CH27_JSON = Path(os.environ.get("CH27_JSON", str(BASE / "taping" / "taping_fullday_motion_grid_v14.json")))
 OUTPUT_HTML = BASE / "index.html"
 
 # Production dates per camera (from NVR filenames). Could be parsed automatically
@@ -46,9 +51,13 @@ CH27_START_HOUR = 9
 # ──────────────────────────────────────────────────────────────────
 
 def load_ch19():
-    if not CH19_JSON.exists():
+    if not CH19_JSON.exists() or not CH19_SIGNAL_JSON.exists():
         return None
-    data = json.loads(CH19_JSON.read_text())
+    data = json.loads(CH19_SIGNAL_JSON.read_text())
+    counts = json.loads(CH19_JSON.read_text())
+    design = counts.get("design")
+    if design:  # slide grid: its counts and breaks replace the v5 ones, the signal chart stays
+        use_ch19_slide_grid(data, counts)
     fd = data.get("frame_data", [])
     step = max(1, len(fd) // 1500)
     # Slim events to fields the dashboard uses
@@ -64,15 +73,43 @@ def load_ch19():
         "events": events,
         "breaks": data.get("breaks", []),
         "frame_data": fd_slim,
+        "design": design,
         "date": CH19_DATE,
         "start_clock_hour": CH19_START_HOUR,
     }
 
 
+def use_ch19_slide_grid(data, counts):
+    """Put the slide-grid cuts, and breaks worked out from them, into the v5 data."""
+    events, dur = counts["events"], data["metadata"]["duration_sec"]
+    for e in events:
+        e["type"] = "cut"
+        e["confidence"] = "high" if e["prob"] >= 0.8 else "medium" if e["prob"] >= 0.5 else "low"
+    times = [0.0] + [e["time_sec"] for e in events] + [dur]
+    breaks = [(a, b) for a, b in zip(times, times[1:]) if b - a > CH19_BREAK_SEC]
+    idle = sum(b - a for a, b in breaks)
+    data["events"] = events
+    data["breaks"] = [{"type": t, "time_sec": x} for b in breaks for t, x in zip(("break_start", "break_end"), b)]
+    for f in data["frame_data"]:
+        f["in_break"] = any(a < f["time_sec"] < b for a, b in breaks)
+    for seg, c in zip(data["segments"], counts["segments"]):
+        seg["cuts_detected"] = c["count"]
+    data["metadata"]["version"] = counts["design"]
+    data["summary"] = {
+        "total_cuts": len(events),
+        "active_time_sec": round(dur - idle, 1),
+        "break_time_sec": round(idle, 1),
+        "cuts_per_minute": round(len(events) / (dur - idle) * 60, 1),
+        "avg_cycle_sec": round((dur - idle) / len(events), 1),
+        **{"confidence_" + c: sum(e["confidence"] == c for e in events) for c in ("high", "medium", "low")},
+    }
+
+
 def load_ch21():
-    if not CH21_JSON.exists():
+    if not CH21_JSON.exists() or not CH21_SIGNAL_JSON.exists():
         return None
-    raw = json.loads(CH21_JSON.read_text())
+    raw = json.loads(CH21_SIGNAL_JSON.read_text())
+    counts = json.loads(CH21_JSON.read_text())
     all_events = []
     all_frames = []
     total_dur = 0.0
@@ -96,6 +133,14 @@ def load_ch21():
         if first_cfg is None:
             first_cfg = v.get("detection_config", {})
         total_dur += seg_dur
+    accepted, rejected = raw.get("total_accepted", 0), raw.get("total_rejected", 0)
+    design = counts.get("design")
+    if design:  # throw grid: its counts replace the v5 ones, the signal chart stays
+        accepted, rejected = counts["summary"]["accepted"], counts["summary"]["rejected"]
+        all_events = [e for e in all_events if e["type"] not in ("blanket_accepted", "blanket_rejected")]
+        all_events += [{"type": "blanket_" + e["result"], "time_sec": e["time_sec"]} for e in counts["events"]]
+        for seg, c in zip(seg_info, counts["segments"]):
+            seg["accepted"], seg["rejected"] = c["accepted"], c["rejected"]
     all_events.sort(key=lambda e: e.get("time_sec", 0))
     all_frames.sort(key=lambda f: f.get("time_sec", 0))
     # Slim event fields
@@ -111,12 +156,13 @@ def load_ch21():
         },
         "detection_config": first_cfg or {},
         "results": {
-            "accepted": raw.get("total_accepted", 0),
-            "rejected": raw.get("total_rejected", 0),
-            "total_blankets": raw.get("total_blankets", 0),
+            "accepted": accepted,
+            "rejected": rejected,
+            "total_blankets": accepted + rejected,
             "table_blanket_off": raw.get("total_table_blanket_off", 0),
         },
         "segments": seg_info,
+        "design": design,
         "events": events_slim,
         "frames": frames_slim,
         "date": CH21_DATE,
@@ -129,11 +175,20 @@ def load_ch27():
         return None
     data = json.loads(CH27_JSON.read_text())
     keep = {
-        "table", "time_sec", "frame", "cycle_duration_sec", "air_motion_peak",
-        "v4_prob", "v4_eff_thresh", "long_cycle", "via_overlap_detector",
+        "table", "time_sec", "frame", "air_motion_peak",
+        "v4_prob", "prob", "v4_eff_thresh", "via_overlap_detector",
         "via_secondary_path", "segment", "blob_max_area",
     }
     slim = [{k: e[k] for k in keep if k in e} for e in data.get("events", [])]
+    # Seconds since the previous toss at the same table, within one video file
+    prev = {}
+    for e in sorted(slim, key=lambda e: e["time_sec"]):
+        key = (e.get("segment"), e["table"])
+        if key in prev:
+            e["gap_sec"] = round(e["time_sec"] - prev[key], 2)
+        prev[key] = e["time_sec"]
+        if "prob" in e:
+            e["v4_prob"] = e.pop("prob")
     return {
         "metadata": data.get("metadata", {}),
         "summary": data.get("summary", {}),
@@ -451,7 +506,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div class="page-header">
       <div>
         <div class="page-title">CH19 · Cutting Table</div>
-        <div class="page-subtitle">4-worker brightness-derivative cut counter · multi-scale d35+d25 · echo suppression</div>
+        <div class="page-subtitle" id="ch19-design">4-worker brightness-derivative cut counter · multi-scale d35+d25 · echo suppression</div>
       </div>
       <div class="header-badges">
         <div class="duration-badge" id="ch19-date">--</div>
@@ -554,7 +609,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div class="page-header">
       <div>
         <div class="page-title">CH21 · Passing Station</div>
-        <div class="page-subtitle">Weighing scale chokepoint · accept tossed LEFT, reject tossed RIGHT</div>
+        <div class="page-subtitle" id="ch21-design">Weighing scale chokepoint · accept tossed LEFT, reject tossed RIGHT</div>
       </div>
       <div class="header-badges">
         <div class="duration-badge" id="ch21-date">--</div>
@@ -571,12 +626,12 @@ TEMPLATE = r"""<!DOCTYPE html>
       <div class="kpi-card green">
         <div class="kpi-label">Accepted</div>
         <div class="kpi-value green" id="ch21-kpi-acc">0</div>
-        <div class="kpi-sub">weighed on scale</div>
+        <div class="kpi-sub" id="ch21-kpi-acc-sub">weighed on scale</div>
       </div>
       <div class="kpi-card red">
         <div class="kpi-label">Rejected</div>
         <div class="kpi-value red" id="ch21-kpi-rej">0</div>
-        <div class="kpi-sub">tossed right</div>
+        <div class="kpi-sub" id="ch21-kpi-rej-sub">tossed right</div>
       </div>
 
       <div class="kpi-card">
@@ -655,7 +710,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div class="page-header">
       <div>
         <div class="page-title">CH27 · Taping Station</div>
-        <div class="page-subtitle">Two parallel taping tables · XGBoost pulse classifier (v11)</div>
+        <div class="page-subtitle">Two parallel taping tables · <span id="ch27-design">XGBoost pulse classifier (v11)</span></div>
       </div>
       <div class="header-badges">
         <div class="duration-badge" id="ch27-date">--</div>
@@ -667,9 +722,9 @@ TEMPLATE = r"""<!DOCTYPE html>
 
     <div class="model-banner">
       <span><span class="label">Model</span><span class="pill" id="ch27-banner-model">v11</span></span>
-      <span><span class="label">Per-clip F1</span><span class="pill">0.963</span></span>
-      <span><span class="label">Features</span><span class="pill muted">30</span></span>
-      <span><span class="label">Training clips</span><span class="pill muted">20</span></span>
+      <span><span class="label">Per-clip F1</span><span class="pill" id="ch27-banner-f1">0.963</span></span>
+      <span><span class="label">Features</span><span class="pill muted" id="ch27-banner-features">30</span></span>
+      <span><span class="label">Training clips</span><span class="pill muted" id="ch27-banner-clips">20</span></span>
       <span id="ch27-banner-extra" class="label" style="flex:1; min-width: 200px; text-align:right;"></span>
     </div>
 
@@ -701,9 +756,9 @@ TEMPLATE = r"""<!DOCTYPE html>
         <div class="kpi-sub">scaled to /hr equivalent</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Median Cycle</div>
+        <div class="kpi-label">Median Gap</div>
         <div class="kpi-value" id="ch27-kpi-median">0</div>
-        <div class="kpi-sub">load → toss duration</div>
+        <div class="kpi-sub">between tosses, same table</div>
       </div>
     </div>
 
@@ -725,7 +780,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       </div>
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title"><span class="dot" style="background:var(--ch19)"></span> Cycle-Duration Distribution</div>
+          <div class="panel-title"><span class="dot" style="background:var(--ch19)"></span> Time Between Tosses</div>
           <div class="panel-tag" id="ch27-duration-tag">Histogram</div>
         </div>
         <canvas id="ch27-chart-duration" style="height: 280px;"></canvas>
@@ -752,7 +807,7 @@ TEMPLATE = r"""<!DOCTYPE html>
             <th class="num">Duration</th>
             <th class="num">LEFT</th><th class="num">RIGHT</th><th class="num">Total</th>
             <th class="num">Rate/hr</th>
-            <th class="num">Median Cycle</th><th class="num">Avg Conf</th>
+            <th class="num">Median Gap</th><th class="num">Avg Conf</th>
             <th class="bar-cell">Distribution</th>
           </tr>
         </thead>
@@ -923,6 +978,9 @@ function renderCH19() {
   // ── Header badges ──
   document.getElementById('ch19-date').textContent = ch.date;
   document.getElementById('ch19-duration').textContent = fmtDur(dur);
+  if (ch.design) {
+    document.getElementById('ch19-design').textContent = 'Slide-grid classifier · counts pieces sliding over the front edge of the table · break = 2+ min without a cut';
+  }
   document.getElementById('ch19-version').textContent =
     (ch.metadata.version || 'v5-robust');
 
@@ -1305,6 +1363,11 @@ function renderCH21() {
 
   // Header
   document.getElementById('ch21-date').textContent = ch.date;
+  if (ch.design) {
+    document.getElementById('ch21-design').textContent = 'Throw-grid classifier · accepted thrown LEFT, rejected thrown RIGHT or dropped beside the table';
+    document.getElementById('ch21-kpi-acc-sub').textContent = 'thrown left';
+    document.getElementById('ch21-kpi-rej-sub').textContent = 'thrown right or dropped';
+  }
   document.getElementById('ch21-duration').textContent = fmtDur(dur) + ' · ' + ch.video_info.total_segments + ' segments';
 
   // KPIs
@@ -1764,8 +1827,8 @@ function buildCH27ClockBuckets() {
     if (idx < 0 || idx >= buckets.length) continue;
     if (e.table === 'left')  buckets[idx].l++;
     if (e.table === 'right') buckets[idx].r++;
-    if (e.cycle_duration_sec && e.cycle_duration_sec < 600)
-      buckets[idx].durs.push(e.cycle_duration_sec);
+    if (e.gap_sec && e.gap_sec < 600)
+      buckets[idx].durs.push(e.gap_sec);
     if (e.v4_prob != null) buckets[idx].probs.push(e.v4_prob);
     buckets[idx].hasData = true;
   }
@@ -1804,11 +1867,17 @@ function renderCH27() {
   const ver = meta.version || 'v11';
   document.getElementById('ch27-banner-model').textContent = ver.split(' ')[0];
   document.getElementById('ch27-banner-extra').textContent = '· ' + ver;
+  if (meta.design) {
+    document.getElementById('ch27-design').textContent = meta.design;
+    document.getElementById('ch27-banner-f1').textContent = meta.f1;
+    document.getElementById('ch27-banner-features').textContent = meta.features;
+    document.getElementById('ch27-banner-clips').textContent = meta.training_clips;
+  }
 
   // KPIs
   const total = events.length;
   const rate = total / Math.max(0.001, dur / 3600);
-  const allDurs = events.map(e => e.cycle_duration_sec || 0).filter(d => d > 0 && d < 600);
+  const allDurs = events.map(e => e.gap_sec || 0).filter(d => d > 0 && d < 600);
   const medCycle = median(allDurs);
   let peak = 0;
   for (let i = 0; i < events.length; i++) {
@@ -1828,8 +1897,6 @@ function renderCH27() {
 
   document.getElementById('ch27-kpi-left-sub').textContent  = 'cycles · ' + Math.round(left.length / Math.max(0.001, dur/3600))  + '/hr';
   document.getElementById('ch27-kpi-right-sub').textContent = 'cycles · ' + Math.round(right.length / Math.max(0.001, dur/3600)) + '/hr';
-  document.getElementById('ch27-kpi-total-sub').textContent =
-    'L + R · long cycles: ' + events.filter(e => e.long_cycle).length;
 
   drawCH27Cumulative();
   drawCH27Hourly();
@@ -2065,7 +2132,7 @@ function drawCH27Duration() {
   const lBins = new Array(numBins + 1).fill(0);
   const rBins = new Array(numBins + 1).fill(0);
   for (const e of events) {
-    const d = e.cycle_duration_sec || 0;
+    const d = e.gap_sec || 0;
     if (d <= 0) continue;
     const idx = d >= numBins ? numBins : Math.floor(d);
     if (e.table === 'left')  lBins[idx]++;
@@ -2106,9 +2173,9 @@ function drawCH27Duration() {
   }
   ctx.fillStyle = 'rgba(107,114,128,0.65)';
   ctx.font = '9px JetBrains Mono, monospace';
-  ctx.fillText('cycle duration (seconds)', pad.left + cW/2, H - 4);
+  ctx.fillText('seconds since the previous toss at the same table', pad.left + cW/2, H - 4);
 
-  const validDurs = events.map(e => e.cycle_duration_sec).filter(d => d > 0 && d < 600);
+  const validDurs = events.map(e => e.gap_sec).filter(d => d > 0 && d < 600);
   const med = median(validDurs);
   if (med > 0 && med < numBins) {
     const x = pad.left + med * groupW + groupW/2;
@@ -2125,7 +2192,7 @@ function drawCH27Duration() {
   }
 
   document.getElementById('ch27-duration-tag').textContent =
-    'Cycles ≤ 30s shown · ' + events.filter(e => e.cycle_duration_sec > 30).length + ' longer in overflow';
+    'Gaps ≤ 30s shown · ' + events.filter(e => e.gap_sec > 30).length + ' longer in overflow';
 }
 
 function drawCH27Confidence() {
@@ -2140,7 +2207,7 @@ function drawCH27Confidence() {
   const cH = H - pad.top - pad.bottom;
 
   const numBins = 20;
-  const lo = 0.5, hi = 1.0;
+  const lo = 0.3, hi = 1.0;
   const span = hi - lo;
   const lBins = new Array(numBins).fill(0);
   const rBins = new Array(numBins).fill(0);
@@ -2190,8 +2257,12 @@ function drawCH27Confidence() {
     ctx.textAlign = 'left';
     ctx.fillText(label, x + 3, pad.top + 12);
   }
-  drawThresh(0.62, 'rgba(124,58,237,0.95)', 'L th=0.62');
-  drawThresh(0.68, 'rgba(6,182,212,0.95)', 'R th=0.68');
+  if (ch.metadata.cutoff) {
+    drawThresh(ch.metadata.cutoff, 'rgba(245,158,11,0.9)', 'cut-off ' + ch.metadata.cutoff);
+  } else {
+    drawThresh(0.62, 'rgba(124,58,237,0.95)', 'L th=0.62');
+    drawThresh(0.68, 'rgba(6,182,212,0.95)', 'R th=0.68');
+  }
 
   ctx.font = '10px JetBrains Mono, monospace';
   ctx.fillStyle = 'rgba(107,114,128,0.8)';
@@ -2218,7 +2289,7 @@ function renderCH27SegmentTable() {
     const sIdx = e.segment ?? -1;
     (dursBySeg[sIdx] ||= []);
     (probsBySeg[sIdx] ||= []);
-    if (e.cycle_duration_sec && e.cycle_duration_sec < 600) dursBySeg[sIdx].push(e.cycle_duration_sec);
+    if (e.gap_sec && e.gap_sec < 600) dursBySeg[sIdx].push(e.gap_sec);
     if (e.v4_prob != null) probsBySeg[sIdx].push(e.v4_prob);
   }
 
